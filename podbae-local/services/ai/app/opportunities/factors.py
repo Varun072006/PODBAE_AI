@@ -263,11 +263,57 @@ def geo_overlap(m: ShowFeatures, c: ShowFeatures, corpus: Corpus, cfg: dict) -> 
     return FactorResult(name, "used", clip01(ov), {"shared_countries": shared[:10], "overlap_share": round(ov, 4)}, srcs)
 
 
+# ───────────────────────── genre_relevance (founder-v1) ─────────────────────────
+def _jaccard(a: set, b: set) -> float | None:
+    return (len(a & b) / len(a | b)) if (a or b) else None
+
+
+def genre_relevance(m: ShowFeatures, c: ShowFeatures, corpus: Corpus, cfg: dict) -> FactorResult:
+    """Publisher-declared genre overlap: category groups (Jaccard) + exact Apple / RSS categories (Jaccard)."""
+    name = "genre_relevance"
+    srcs = [fv.src(f, side) for side, sf in (("member", m), ("candidate", c)) for f in ("category_group", "categories")
+            if (fv := sf.get(f)) is not None]
+    gm, gc = set(m.val("category_group") or []), set(c.val("category_group") or [])
+    cm, cc = {str(x).lower() for x in (m.val("categories") or [])}, {str(x).lower() for x in (c.val("categories") or [])}
+    parts: list[tuple[float, float]] = []
+    if gm and gc:
+        parts.append((float(cfg["groups_share"]), _jaccard(gm, gc) or 0.0))
+    if cm and cc:
+        parts.append((float(cfg["categories_share"]), _jaccard(cm, cc) or 0.0))
+    if not parts:
+        return _missing(name, "no declared genre on one side", srcs)
+    v = sum(w * x for w, x in parts) / sum(w for w, _ in parts)
+    return FactorResult(name, "used", clip01(v), {"shared_groups": sorted(gm & gc), "shared_categories": sorted(cm & cc)[:4]}, srcs)
+
+
+# ───────────────────────── tone_compatibility (founder-v1) ─────────────────────────
+def tone_compatibility(m: ShowFeatures, c: ShowFeatures, corpus: Corpus, cfg: dict) -> FactorResult:
+    """Shared tone adjectives (Jaccard) and, when both are known, the same conversational style."""
+    name = "tone_compatibility"
+    srcs = [fv.src(f, side) for side, sf in (("member", m), ("candidate", c)) for f in ("tone", "conversational_style")
+            if (fv := sf.get(f)) is not None]
+    tm, tc = {str(x).lower() for x in (m.val("tone") or [])}, {str(x).lower() for x in (c.val("tone") or [])}
+    sm, sc = m.val("conversational_style"), c.val("conversational_style")
+    parts: list[tuple[float, float]] = []
+    if tm and tc:
+        parts.append((float(cfg["tone_share"]), _jaccard(tm, tc) or 0.0))
+    if sm not in (None, "unknown") and sc not in (None, "unknown"):
+        parts.append((float(cfg["style_share"]), 1.0 if sm == sc else 0.0))
+    if not parts:
+        return _missing(name, "tone and conversational style unknown on at least one side", srcs)
+    v = sum(w * x for w, x in parts) / sum(w for w, _ in parts)
+    return FactorResult(name, "used", clip01(v), {"shared_tones": sorted(tm & tc)[:3],
+                                                  "same_style": sm if (sm == sc and sm not in (None, "unknown")) else None}, srcs)
+
+
 FACTOR_FUNCS: dict[str, Callable[..., FactorResult]] = {
     "topic_alignment": topic_alignment, "content_similarity": content_similarity, "vibe_compatibility": vibe_compatibility,
     "format_compatibility": format_compatibility, "activity_match": activity_match,
     "collaboration_openness": collaboration_openness, "audience_size_parity": audience_size_parity, "geo_overlap": geo_overlap,
+    "genre_relevance": genre_relevance, "tone_compatibility": tone_compatibility,
 }
+CORE_FACTORS = ("topic_alignment", "content_similarity", "vibe_compatibility", "format_compatibility", "activity_match",
+                "collaboration_openness", "audience_size_parity", "geo_overlap")
 
 
 def combine_rows(results: list[tuple[FactorResult, float]]) -> tuple[float, list[dict]]:
@@ -293,7 +339,11 @@ def score_pair(m: ShowFeatures, c: ShowFeatures, corpus: Corpus, cfg: dict) -> t
     fcfg = cfg["factors"]
     results = []
     for name, fn in FACTOR_FUNCS.items():
-        fc = fcfg[name]
+        fc = fcfg.get(name)
+        # a factor outside the active weight profile (weight 0) is not part of that Vibe Logic version: it is left out of
+        # the breakdown entirely (fit-draft-v2 gives every core factor a weight > 0, so its output is unchanged)
+        if fc is None or float(fc.get("weight", 0)) == 0:
+            continue
         r = fn(m, c, corpus, fc, float(cfg["confidence"]["embedding_confidence"])) if name == "content_similarity" else fn(m, c, corpus, fc)
         results.append((r, float(fc["weight"])))
     return combine_rows(results)

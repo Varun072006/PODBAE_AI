@@ -28,6 +28,10 @@ T = {
     "format_compatibility.cadence": "Similar rhythm: publishing about every {member_cadence_days} vs {candidate_cadence_days} days.",
     "activity_match": "{target} is actively publishing: last episode {days} days ago.",
     "collaboration_openness.stated": "{target} says they are {openness} to collaborations.",
+    "genre_relevance.groups": "Same genre: you are both listed under {groups}.",
+    "genre_relevance.categories": "You share the categories {categories}.",
+    "tone_compatibility.tones": "Similar tone: you both come across as {tones}.",
+    "tone_compatibility.style": "Same format: you both run a {style} show.",
     "collaboration_openness.guests": "{target} features guests in {pct}% of recent episodes.",
     "why.joined_podbae": "Why now: they joined PodBae on {date}.",
     # ── sponsor opportunities (Layer 2 evidence) ──
@@ -39,6 +43,7 @@ T = {
     "sponsor.breadth.one": "They sponsor {n} show we track.",
     "sponsor.breadth": "They sponsor {n} different shows we track.",
     "sponsor.recency": "Last seen sponsoring a podcast {days} days ago.",
+    "sponsor.accessible": "{target} is registered on PodBae and open to podcast partnerships.",
     "why.sponsor_similar_recent.one": "Why now: they sponsored {n} show similar to yours in the last {days} days.",
     "why.sponsor_similar_recent": "Why now: they sponsored {n} shows similar to yours in the last {days} days.",
     "why.sponsor_category_start": "Why now: they started sponsoring {group} shows on {date}.",
@@ -49,6 +54,9 @@ T = {
     "why.recent_guest_episodes": "Why now: {n} guest episodes in the last {days} days, most recently “{title}” ({date}).",
     "why.reactivated": "Why now: they are back after a {gap}-day break with “{title}” ({date}).",
     "why.cadence_increased": "Why now: they are publishing more often, every {recent} days lately vs {prior} before.",
+    "why.new_season": "Why now: they just launched a new season (\"{title}\", {date}), a natural moment for a cross-promo.",
+    "why.sponsor_back": "Why now: back sponsoring podcasts after a {gap}-day break.",
+    "why.sponsor_reinterest": "Why now: you showed interest in this brand before, and it is sponsoring podcasts again.",
 }
 
 
@@ -85,6 +93,18 @@ def factor_part(f: dict, target: str) -> dict | None:
         return None
     if n == "activity_match":
         return _part("activity_match", target=target, days=i["candidate_days_since_last_episode"])
+    if n == "genre_relevance":
+        if i.get("shared_groups"):
+            return _part("genre_relevance.groups", groups=i["shared_groups"][:2])
+        if i.get("shared_categories"):
+            return _part("genre_relevance.categories", categories=i["shared_categories"][:2])
+        return None
+    if n == "tone_compatibility":
+        if i.get("shared_tones"):
+            return _part("tone_compatibility.tones", tones=i["shared_tones"][:3])
+        if i.get("same_style"):
+            return _part("tone_compatibility.style", style=i["same_style"].replace("_", " "))
+        return None
     if n == "collaboration_openness":
         if i.get("stated_openness"):
             return _part("collaboration_openness.stated", target=target, openness=i["stated_openness"])
@@ -109,6 +129,8 @@ def why_part(t: dict) -> dict | None:
         return _part("why.reactivated", gap=d["gap_days"], title=e0["title"], date=e0["date"])
     if code == "cadence_increased":
         return _part("why.cadence_increased", recent=d["recent_median_gap_days"], prior=d["prior_median_gap_days"])
+    if code == "new_season":
+        return _part("why.new_season", title=e0["title"], date=e0["date"])
     return None
 
 

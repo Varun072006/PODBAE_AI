@@ -114,9 +114,10 @@ export async function getOpportunities(user: { id: number; tier: string },
   }
 }
 
+const OUTCOMES = ['reply', 'meeting', 'partnership', 'deal', 'no_response', 'declined', 'helpful', 'not_helpful'];
 const EVENT_FOR: Record<string, string> = { open: 'open', save: 'save', unsave: 'unsave', dismiss: 'dismiss', message: 'contact', invite: 'invite',
-  contacted: 'contact' };
-const SPONSOR_ACTIONS = new Set(['open', 'save', 'unsave', 'dismiss', 'contacted']);
+  contacted: 'contact', ...Object.fromEntries(OUTCOMES.map((o) => [o, o])) };
+const SPONSOR_ACTIONS = new Set(['open', 'save', 'unsave', 'dismiss', 'contacted', ...OUTCOMES]);
 const SPONSOR_REASONS = new Set(['not_my_audience', 'category_conflict', 'too_big', 'already_contacted', 'other']);
 
 /** Save / dismiss (with reason) / message (members only) / invite (non-members; recorded, nothing is sent). Every action is an event. */
@@ -134,13 +135,14 @@ export async function opportunityAction(user: { id: number; name: string | null 
   const result: Record<string, unknown> = { ok: true, action };
   if (opp.type === 'sponsor') {
     // brands are never messaged or invited from PodBae in this phase; "Mark as contacted" only logs that YOU reached out
-    if (!SPONSOR_ACTIONS.has(action)) throw new HttpError(400, 'Sponsor cards support Save, Dismiss and Mark as contacted. Nothing is sent to brands.');
+    if (!SPONSOR_ACTIONS.has(action)) throw new HttpError(400, 'Sponsor cards support Save, Dismiss, Mark as contacted and outcome tracking. Nothing is sent to brands.');
     if (action === 'dismiss' && !SPONSOR_REASONS.has(reason ?? '')) throw new HttpError(400, 'Pick a sponsor dismiss reason');
     if (action === 'contacted') { note = note ?? 'marked as contacted by the member (manual; nothing was sent by PodBae)'; result.note = 'Logged. PodBae did not contact the brand.'; }
   } else if (action === 'contacted') {
     throw new HttpError(400, 'Use Message (members) or Invite to PodBae for podcast partners');
   }
 
+  if (OUTCOMES.includes(action)) result.note = 'Thanks: outcome recorded. It helps PodBae learn which matches work.';
   if (action === 'message') {
     const other = Number(target.member_user_id);
     if (!target.is_member || !other) throw new HttpError(400, 'Only PodBae members can be messaged in-app. Invite them to PodBae instead.');

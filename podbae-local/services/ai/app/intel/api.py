@@ -221,12 +221,13 @@ async def audience_upload(show_id: str, file: UploadFile = File(...), mapping: s
             cols, rows = aud.read_csv(raw)
             if not mapping:
                 return {"status": "needs_mapping", "columns": cols, "suggested_mapping": aud.suggest_mapping(cols), "sample_rows": rows[:5],
-                        "kinds": sorted(aud.KINDS), "stored": False}
+                        "kinds": sorted(aud.KINDS), "templates": aud.TEMPLATES, "providers": aud.PROVIDERS, "stored": False}
             try:
                 m = json.loads(mapping)
             except ValueError as exc:
                 raise aud.UploadError("mapping must be valid JSON") from exc
-            missing = [c for c in [m.get("label_col"), m.get("value_col"), m.get("percent_col"), *(m.get("columns") or {}).values()] if c and c not in cols]
+            missing = [c for c in [m.get("label_col"), m.get("value_col"), m.get("percent_col"), m.get("completion_col"),
+                                   *(m.get("columns") or {}).values()] if c and c not in cols]
             if missing:
                 raise aud.UploadError(f"mapping refers to columns not in the file: {missing}")
             res = aud.store_upload(s, root, user_id, file.filename or "upload.csv", raw, m)
@@ -430,3 +431,30 @@ def labels_items(body: LabelSetIn) -> dict:
     with session_scope() as s:
         ids = lb.pick_label_set(s, body.n, replace=body.replace)
         return {"show_ids": ids, "count": len(ids)}
+
+
+# ───────────────────────── Phase 5: creator / admin corrections of a show's classification ─────────────────────────
+class CorrectionIn(BaseModel):
+    field: str = Field(pattern="^(conversational_style|topics|guest_friendly)$")
+    value: Any
+    actor: str = Field(default="creator", pattern="^(creator|admin)$")
+    who: str | None = Field(default=None, max_length=80)
+    note: str | None = Field(default=None, max_length=300)
+
+
+@router.put("/shows/{show_id}/corrections")
+def correct_show(show_id: str, body: CorrectionIn) -> dict:
+    from . import corrections as corr
+    with session_scope() as s:
+        root = _require_show(s, show_id)
+        try:
+            return corr.apply(s, root, body.field, body.value, body.actor, body.who, body.note)
+        except corr.CorrectionError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/admin/corrections")
+def corrections_log(limit: int = 100) -> dict:
+    from . import corrections as corr
+    with session_scope() as s:
+        return {"items": corr.corrections_log(s, min(max(limit, 1), 500))}

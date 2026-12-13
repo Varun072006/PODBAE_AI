@@ -1,5 +1,5 @@
 // Layer 4 Opportunity Engine routes (podcast partners). Member actions + admin Engine tab + blind pair labels.
-import { OpportunityActionSchema } from '@podbae/contracts';
+import { OpportunityActionSchema, TIER_CONFIG } from '@podbae/contracts';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, h, parse } from '../lib.js';
@@ -105,6 +105,42 @@ opportunitiesRouter.post('/api/admin/sponsors/sync-advertisers', requireAdmin, h
 opportunitiesRouter.post('/api/admin/sponsors/brands/:id/name', requireAdmin, h(async (req, res) => {
   const b = parse(z.object({ action: z.enum(['approve', 'reject']) }), req.body);
   res.json(await pass(`/admin/sponsors/brands/${encodeURIComponent(req.params.id)}/name`, { json: { action: b.action, actor: req.user!.email } }));
+}));
+
+// ---- admin: Phase 5 human approval of recommendations, Match Drops, outcome funnel, Vibe Logic weight profiles ----
+const reviewerName = (u: { name: string | null; email?: string; id: number }) => (u.name && u.name.trim()) || `admin ${u.id}`;
+opportunitiesRouter.get('/api/admin/review/queue', requireAdmin, h(async (req, res) => {
+  const qs = new URLSearchParams();
+  for (const [k, key] of [['status', 'status'], ['kind', 'kind'], ['memberShowId', 'member_show_id'], ['limit', 'limit']] as const)
+    if (typeof req.query[k] === 'string' && req.query[k]) qs.set(key, String(req.query[k]));
+  res.json(await pass(`/admin/review/queue?${qs}`));
+}));
+opportunitiesRouter.post('/api/admin/review/drop', requireAdmin, h(async (req, res) => {
+  const b = parse(z.object({ memberShowId: z.string().min(3).max(60), deliverAt: z.string().max(40).optional() }), req.body);
+  res.json(await pass('/admin/review/drop', { json: { member_show_id: b.memberShowId, deliver_at: b.deliverAt, reviewer: reviewerName(req.user!) } }));
+}));
+opportunitiesRouter.post('/api/admin/review/manual', requireAdmin, h(async (req, res) => {
+  const b = parse(z.object({ memberShowId: z.string().min(3).max(60), kind: z.enum(['partner', 'sponsor']), targetId: z.string().min(1).max(80),
+    title: z.string().min(1).max(200), note: z.string().min(1).max(500) }), req.body);
+  res.json(await pass('/admin/review/manual', { json: { member_show_id: b.memberShowId, kind: b.kind, target_id: b.targetId, title: b.title,
+    note: b.note, reviewer: reviewerName(req.user!) } }));
+}));
+opportunitiesRouter.post('/api/admin/review/:id', requireAdmin, h(async (req, res) => {
+  const b = parse(z.object({ action: z.enum(['approve', 'reject', 'defer']), reason: z.string().max(40).optional(),
+    note: z.string().max(500).optional(), deliverAt: z.string().max(40).optional() }), req.body);
+  res.json(await pass(`/admin/review/${Number(req.params.id)}`, { json: { action: b.action, reason: b.reason, note: b.note,
+    deliver_at: b.deliverAt, reviewer: reviewerName(req.user!) } }));
+}));
+opportunitiesRouter.get('/api/admin/review/stats', requireAdmin, h(async (_req, res) => res.json(await pass('/admin/review/stats'))));
+opportunitiesRouter.get('/api/admin/engine/weights', requireAdmin, h(async (_req, res) => res.json(await pass('/admin/engine/weights'))));
+
+// ---- member: Phase 5 emerging advertisers (talked about on similar shows, no podcast ad seen). Same tier gate as sponsors ----
+opportunitiesRouter.get('/api/sponsors/emerging', requireAuth, h(async (req, res) => {
+  const tier = (req.user!.tier ?? 'flirt') as keyof typeof TIER_CONFIG;
+  if ((TIER_CONFIG[tier]?.sponsorPerDay ?? 0) === 0) return res.json({ state: 'locked', items: [] });
+  const sid = await memberShowId(req.user!.id);
+  if (!sid) return res.json({ state: 'not_connected', items: [] });
+  res.json({ state: 'ok', ...(await pass(`/sponsor-opportunities/emerging?member_show_id=${encodeURIComponent(sid)}`)) });
 }));
 
 // ---- admin: Phase 4 LLM (status / metrics / run / rules-vs-AI for the label set) ----

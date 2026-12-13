@@ -78,6 +78,7 @@ export function EngineTab() {
               <tbody>{Object.entries(d.pairLabels?.systems ?? {}).map(([k, v]: any) => (
                 <tr key={k}><td>{k}</td><td>{v.precisionAt3 ?? '–'}</td><td>{v.ndcgAt5 ?? '–'}</td><td>{v.coverageAt3 ?? '–'}</td></tr>))}</tbody></table>)}</Card>
       </div>
+      <ReviewAndWeights />
       <SponsorEngine d={sm.data} />
       <LlmPanel />
       <Card className="space-y-3">
@@ -95,6 +96,34 @@ export function EngineTab() {
 }
 
 /** Phase 4: what the LLM does, measured (calls, tokens, latency, cache, pauses) + the kill-switch state. */
+/** Phase 5: link to the human approval queue + the versioned Vibe Logic weight profiles (which one is active, and Fay's). */
+function ReviewAndWeights() {
+  const w = useQuery({ queryKey: ['a-weights'], queryFn: () => api.get('/api/admin/engine/weights') });
+  const st = useQuery({ queryKey: ['a-review-stats'], queryFn: () => api.get('/api/admin/review/stats') });
+  return (
+    <Card className="space-y-3" data-testid="weights-panel">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-semibold">Human approval &amp; Vibe Logic weights</h3>
+        <Link href="/admin/review"><Button size="sm">Open review queue{st.data ? ` (${st.data.reviews?.pending ?? 0} pending)` : ''}</Button></Link>
+      </div>
+      {w.data && (['partner', 'sponsor'] as const).map((k) => {
+        const sec = w.data[k];
+        return (
+          <div key={k} className="text-sm">
+            <div className="mb-1"><b>{k === 'partner' ? 'Podcast partners' : 'Sponsors'}</b>: active profile <Badge tone="pink">{sec.active}</Badge>
+              <span className="text-xs text-muted-foreground"> (set {sec.env} in .env to switch)</span></div>
+            <div className="grid gap-2 md:grid-cols-2">{Object.entries(sec.profiles).map(([name, p]: any) => (
+              <div key={name} className={`rounded-md border p-2 text-xs ${name === sec.active ? 'border-primary' : ''}`}>
+                <div className="font-semibold">{name} <span className="font-normal text-muted-foreground">· {p.status}</span></div>
+                <div className="mt-1 flex flex-wrap gap-1">{Object.entries(p.weights).filter(([, v]: any) => v > 0).map(([f, v]: any) => (
+                  <span key={f} className="rounded bg-secondary px-1.5 py-0.5">{f.replace(/_/g, ' ')} {Math.round(v * 100)}</span>))}</div>
+              </div>))}</div>
+          </div>);
+      })}
+    </Card>
+  );
+}
+
 function LlmPanel() {
   const m = useQuery({ queryKey: ['a-llm-metrics'], queryFn: () => api.get('/api/admin/llm/metrics') });
   const d = m.data;

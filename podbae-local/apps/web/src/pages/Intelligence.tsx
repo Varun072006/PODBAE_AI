@@ -98,7 +98,44 @@ function Value({ name, v }: { name: string; v: any }) {
   return <span>{String(v)}</span>;
 }
 
-export function FieldRow({ name, f }: { name: string; f: any }) {
+const STYLE_OPTIONS = ['solo_monologue', 'co_hosted_banter', 'interview', 'panel', 'narrative_storytelling'];
+const CORRECTABLE: Record<string, string> = { conversational_style: 'conversational_style', topics: 'topics', guests_present: 'guest_friendly' };
+
+/** Phase 5: the creator corrects an inaccurate classification. Saved as creator-provided, which outranks rules and AI. */
+function CorrectionEditor({ name, f, onDone }: { name: string; f: any; onDone: () => void }) {
+  const tax = useQuery({ queryKey: ['taxonomy-options'], queryFn: () => api.get('/api/opportunities/options'), enabled: name === 'topics' });
+  const field = CORRECTABLE[name];
+  const cur = name === 'topics' ? (f.value ?? []).map((t: any) => t.id) : name === 'guests_present' ? !!f.value?.value : f.value;
+  const [val, setVal] = useState<any>(cur);
+  const [note, setNote] = useState('');
+  const save = useMutation({
+    mutationFn: () => api.put('/api/intel/my/corrections', { field, value: val, note: note || undefined }),
+    onSuccess: () => { toast('Correction saved. Your answer now outranks our automatic classification.'); onDone(); },
+    onError: (e: any) => toast(e.message),
+  });
+  const topics: any[] = tax.data?.topics ?? tax.data?.taxonomy ?? [];
+  return (
+    <div className="mt-2 space-y-2 rounded-md bg-secondary/50 p-2 md:ml-56" data-testid="correction-editor">
+      {name === 'conversational_style' && (
+        <select className="h-9 rounded-md border border-input bg-card px-2 text-sm" value={val} onChange={(e) => setVal(e.target.value)}>
+          {STYLE_OPTIONS.map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}</select>)}
+      {name === 'guests_present' && (
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!val} onChange={(e) => setVal(e.target.checked)} />My show regularly has guests</label>)}
+      {name === 'topics' && (
+        <div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">{topics.map((t: any) => {
+          const on = (val ?? []).includes(t.id);
+          return <button key={t.id} type="button" onClick={() => setVal(on ? val.filter((x: string) => x !== t.id) : (val ?? []).length >= 8 ? val : [...(val ?? []), t.id])}
+            className={`rounded-full border px-2 py-0.5 text-xs ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-input'}`}>{t.label ?? t.name}</button>;
+        })}</div>)}
+      <Input className="h-8 text-xs" placeholder="Why is the automatic answer wrong? (optional, helps us improve)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <Button size="sm" disabled={save.isPending || (name === 'topics' && !(val ?? []).length)} onClick={() => save.mutate()}>Save correction</Button>
+    </div>
+  );
+}
+
+export function FieldRow({ name, f, editable, onCorrected }: { name: string; f: any; editable?: boolean; onCorrected?: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const canCorrect = editable && name in CORRECTABLE;
   return (
     <div className="border-b border-border py-3 last:border-0">
       <div className="flex flex-wrap items-center gap-2">
@@ -107,8 +144,10 @@ export function FieldRow({ name, f }: { name: string; f: any }) {
         {f.freshness === 'stale' && <span title="Past its freshness window; a refresh has been queued" className="inline-flex items-center gap-1 text-xs text-amber-600"><AlertTriangle className="h-3 w-3" />stale</span>}
         {f.low_confidence && <span title="Low confidence" className="inline-flex items-center gap-1 text-xs text-muted-foreground"><ShieldQuestion className="h-3 w-3" />low confidence</span>}
         {f.conflict && <span title={`Other sources said: ${f.alternatives.map((a: any) => `${a.source}=${JSON.stringify(a.value)}`).join('; ')}`} className="text-xs text-amber-600">sources disagree</span>}
+        {canCorrect && <button data-testid={`correct-${name}`} className="ml-auto text-xs font-medium text-primary hover:underline" onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Correct this'}</button>}
       </div>
       <div className="mt-1.5 pl-0 text-sm md:pl-56"><Value name={name} v={f.value} /></div>
+      {canCorrect && editing && <CorrectionEditor name={name} f={f} onDone={() => { setEditing(false); onCorrected?.(); }} />}
       {f.evidence?.length > 0 && (
         <details className="mt-1 md:pl-56"><summary className="cursor-pointer text-xs text-muted-foreground">Evidence ({f.evidence.length})</summary>
           <ul className="mt-1 space-y-1">{f.evidence.map((e: any) => <li key={e.id} className="border-l-2 border-primary/40 pl-2 text-xs italic text-muted-foreground">“{e.snippet}”</li>)}</ul></details>
@@ -340,7 +379,7 @@ export default function Intelligence() {
               return (
                 <Card key={g}>
                   <h3 className="mb-1 font-semibold">{label}</h3>
-                  {rows.map(([k, f]) => <FieldRow key={k} name={k} f={f} />)}
+                  {rows.map(([k, f]) => <FieldRow key={k} name={k} f={f} editable onCorrected={refreshAll} />)}
                   {missing.length > 0 && <p className="mt-2 text-xs text-muted-foreground"><b>Unknown (not available, never guessed):</b> {missing.map((m: any) => m.label).join(' · ')}</p>}
                 </Card>
               );

@@ -309,8 +309,10 @@ def test_no_llm_and_service_token_on_sponsor_routes(db, monkeypatch):
         assert getattr(bare, m)(path, **({"json": {}} if m == "post" else {})).status_code == 401, path
 
 
-def test_sponsor_events_with_positions_and_public_sponsors_seen_declared_only(db):
+def test_sponsor_events_with_positions_and_public_sponsors_seen_declared_only(db, monkeypatch):
+    from app.opportunities import engine
     from app.opportunities.api import router as opp_router
+    monkeypatch.setattr(engine, "now", lambda: AS_OF + timedelta(hours=1))      # cards expire 14 days after AS_OF
     with session_scope() as s:
         _sponsor_world(s)
         ep(s, "shw_a", "likely only", 1, "Get 20% off at maybeco.com with code SHOW")             # likely: never on the public list

@@ -6,7 +6,8 @@ import { AlertTriangle, Bookmark, CheckCircle2, ExternalLink, Lock, Megaphone, S
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { api } from '../lib/api';
-import { Breakdown, Measure, ExplanationText } from './OpportunityCard';
+import { Breakdown, Measure, ExplanationText, OutcomeTracker, ReviewBadge } from './OpportunityCard';
+import { EmergingAdvertisers, MatchDropNotes } from './Phase5';
 import { Badge, Button, Card, Dialog, Empty, Spinner, toast } from './ui';
 
 export const SPONSOR_DISMISS_REASONS: [string, string][] = [
@@ -45,7 +46,9 @@ export function SponsorCard({ o, readOnly }: { o: any; readOnly?: boolean }) {
             <Megaphone className="h-4 w-4 text-primary" />
             <h3 className="truncate font-semibold">{t.name}</h3>
             <Badge tone="pink">sponsor</Badge>
+            <Badge tone={t.advertiserType === 'registered' ? 'green' : 'gray'}>{t.advertiserType === 'registered' ? 'PodBae advertiser' : 'Advertises on podcasts'}</Badge>
             {(t.categories ?? []).slice(0, 2).map((c: string) => <Badge key={c} tone="gray">{c}</Badge>)}
+            <ReviewBadge o={o} />
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">{t.domain ?? 'no website on record'} · {o.evidence?.nShows ?? 0} show(s), {o.evidence?.nEvents ?? 0} sponsored episode(s) seen</p>
         </div>
@@ -91,6 +94,7 @@ export function SponsorCard({ o, readOnly }: { o: any; readOnly?: boolean }) {
           <Button size="sm" disabled={act.isPending} onClick={() => act.mutate({ action: 'contacted' })}><CheckCircle2 className="h-3.5 w-3.5" />Mark as contacted</Button>
         </div>
       )}
+      {!readOnly && <OutcomeTracker o={o} />}
       <Dialog open={dismissing} onOpenChange={setDismissing} title={`Dismiss ${t.name}?`}>
         <p className="mb-3 text-sm text-muted-foreground">Tell us why. We stop suggesting this brand to you right away.</p>
         <div className="grid grid-cols-2 gap-2">{SPONSOR_DISMISS_REASONS.map(([k, l]) => (
@@ -133,7 +137,9 @@ export function SponsorPanel({ data, loading }: { data: any; loading?: boolean }
         </Card>
       )}
       {data.limited && <p className="rounded-lg bg-primary/10 p-3 text-sm">Your plan shows up to {data.dailyLimit} sponsor opportunities per day ({data.totalQualified} qualify). Upgrade to Commit to see all.</p>}
+      <MatchDropNotes data={data} kind="sponsor" />
       {items.length > 0 && <div className="grid gap-4 lg:grid-cols-2">{items.map((o) => <SponsorCard key={o.id} o={o} readOnly={data.outdated} />)}</div>}
+      {data.state !== 'locked' && data.state !== 'not_connected' && <EmergingAdvertisers />}
     </section>
   );
 }

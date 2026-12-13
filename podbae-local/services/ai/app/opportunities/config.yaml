@@ -75,6 +75,15 @@ factors:
     metrics: [downloads, listens, plays, streams, followers, subscribers]
   geo_overlap:                   # DEFINED BUT DISABLED until both shows have top-country data
     weight: 0.06
+  # Phase 5: used by the founder-v1 profile (weights.yaml). Weight 0 here = not part of the draft profile.
+  genre_relevance:               # shared publisher genres: category groups (Jaccard) + exact Apple categories
+    weight: 0.0
+    groups_share: 0.6
+    categories_share: 0.4
+  tone_compatibility:            # shared tone adjectives (Jaccard) + the same known conversational style
+    weight: 0.0
+    tone_share: 0.7
+    style_share: 0.3
 
 # ───────────────────────── D. evidence confidence ─────────────────────────
 confidence:
@@ -95,7 +104,8 @@ why_now:
   cadence_recent_n: 5
   cadence_prior_n: 10
   cadence_ratio: 0.6             # recent median gap < 60% of the prior median gap
-  priority: [joined_podbae, shared_topic_recent, recent_guest_episodes, reactivated, cadence_increased]
+  new_season_days: 30            # Phase 5: a recent episode title announces a new season / premiere / return
+  priority: [joined_podbae, new_season, shared_topic_recent, recent_guest_episodes, reactivated, cadence_increased]
 
 # ───────────────────────── G. ranking ─────────────────────────
 ranking:

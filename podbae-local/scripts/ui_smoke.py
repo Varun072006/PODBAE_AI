@@ -24,7 +24,7 @@ ROLES = {
                                                          "/analytics", "/partners", "/listen"]),
     "advertiser": ("brand@podbae.local", "demo123", ["/dashboard/campaign-builder", "/discover"]),
     "admin": ("admin@podbae.local", "admin123", ["/admin", "tab:Ingestion jobs", "tab:Coverage", "tab:Costs", "tab:Labels", "/admin/labels",
-                                                  "tab:Engine", "/admin/labels/pairs", "/admin/sponsors/review", "/admin/sponsors/brands"]),
+                                                  "tab:Engine", "/admin/labels/pairs", "/admin/sponsors/review", "/admin/sponsors/brands", "/admin/review"]),
     # Phase 2 (Layer 4 opportunity engine) demo accounts, created by Admin -> Engine -> "Set up demo members"
     "commit_showcase": ("mindful@demo.podbae.local", "demo123", ["/dashboard", "/intelligence"]),
     "no_match": ("nomatch@demo.podbae.local", "demo123", ["/dashboard"]),
@@ -129,6 +129,12 @@ def main() -> int:
                         extra["ai_phrased"] = page.locator("[data-testid=ai-phrased]").count()
                         sp_panel = page.locator("[data-testid=sponsor-panel]")
                         extra["sponsor_verified"] = sp_panel.count() > 0 and "Verified" in sp_panel.first.inner_text()
+                        # Phase 5: outcome tracking on cards, emerging advertisers, timely ideas, approved-by-team badges
+                        page.wait_for_timeout(1500)
+                        extra["outcome_trackers"] = page.locator("[data-testid=outcome-tracker]").count()
+                        extra["emerging_advertisers"] = page.locator("[data-testid=emerging-advertisers]").count()
+                        extra["timely_ideas"] = page.locator("[data-testid=timely-ideas]").count()
+                        extra["approved_badges"] = page.locator("[data-testid=approved-badge]").count()
                         if cards.count():
                             page.get_by_role("button", name="Show breakdown").first.click()
                             page.wait_for_timeout(300)
@@ -168,6 +174,11 @@ def main() -> int:
                             page.get_by_text("Recent events").wait_for(timeout=20000)
                             extra["brand_ai_panel"] = (page.locator("[data-testid=brand-rules-vs-ai]").count()
                                                        + page.locator("[data-testid=name-suggestion]").count())
+                    if p == "/admin/review":       # Phase 5: the human approval queue renders with evidence (nothing is decided)
+                        page.locator("[data-testid=review-stats]").wait_for(timeout=30000)
+                        page.wait_for_timeout(1200)
+                        extra["review_items"] = page.locator("[data-testid=review-item]").count()
+                        extra["manual_form"] = page.locator("[data-testid=manual-opportunity]").count()
                     if p == "/admin/labels":       # render the labelling form for show 1 (nothing is saved)
                         page.get_by_placeholder("e.g. Priya").fill("ui-smoke (not saved)")
                         page.get_by_role("button", name=re.compile("Start labelling|Switch labeler")).click()

@@ -285,3 +285,51 @@ describe('Phase 4: advertiser company website -> Verified sponsor path (domain o
     expect((await agent.post('/api/campaigns').send({ name: 'Bad', budgetMin: 300, website: 'ftp://x' })).status).toBe(400);
   });
 });
+
+describe('Phase 5: outcomes, emerging advertisers, human review (AI service mocked)', () => {
+  it('outcome actions are forwarded as events on partner and sponsor cards; unknown actions are refused', async () => {
+    const sent: any[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/v1/events')) { sent.push(JSON.parse(String(init?.body)).events[0]); return json(200, { recorded: [] }); }
+      if (/\/v1\/opportunities\/opp_2$/.test(url)) return json(200, item(2));
+      if (/\/v1\/opportunities\/sopp_9$/.test(url)) return json(200, { ...item(9), id: 'sopp_9', type: 'sponsor', target: { brand_id: 'b9' } });
+      return json(404, {});
+    }));
+    const agent = await login('podcaster@podbae.local', 'demo123');
+    for (const [id, a] of [['opp_2', 'reply'], ['opp_2', 'deal'], ['sopp_9', 'meeting'], ['sopp_9', 'helpful']] as const) {
+      const r = await agent.post(`/api/opportunities/${id}/action`).send({ action: a });
+      expect(r.status, `${id} ${a}`).toBe(200);
+    }
+    expect(sent.map((e) => e.type)).toEqual(['reply', 'deal', 'meeting', 'helpful']);
+    expect((await agent.post('/api/opportunities/opp_2/action').send({ action: 'teleport' })).status).toBe(400);
+  });
+
+  it('emerging advertisers follow the sponsor tier gate (Flirt locked)', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { calls.push(url); return json(200, { items: [{ domain: 'x.com' }], total: 1 }); }));
+    await q(`UPDATE users SET tier = 'flirt' WHERE email = 'podcaster@podbae.local'`);
+    const agent = await login('podcaster@podbae.local', 'demo123');
+    expect((await agent.get('/api/sponsors/emerging')).body.state).toBe('locked');
+    expect(calls.some((c) => c.includes('/emerging'))).toBe(false);
+    await q(`UPDATE users SET tier = 'commit' WHERE email = 'podcaster@podbae.local'`);
+    const r = await agent.get('/api/sponsors/emerging');
+    expect(r.body.state).toBe('ok');
+    expect(r.body.items[0].domain).toBe('x.com');
+    await q(`UPDATE users SET tier = 'flirt' WHERE email = 'podcaster@podbae.local'`);
+  });
+
+  it('review routes are admin-only and pass the reviewer name, never an e-mail', async () => {
+    const bodies: any[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.body) bodies.push(JSON.parse(String(init.body)));
+      return json(200, url.includes('/queue') ? { items: [], counts: {} } : { ok: true });
+    }));
+    const member = await login('podcaster@podbae.local', 'demo123');
+    expect((await member.get('/api/admin/review/queue')).status).toBe(403);
+    const admin = await login('admin@podbae.local', 'admin123');
+    expect((await admin.get('/api/admin/review/queue?status=pending')).status).toBe(200);
+    expect((await admin.post('/api/admin/review/12').send({ action: 'reject', reason: 'weak_fit' })).status).toBe(200);
+    expect((await admin.post('/api/admin/review/drop').send({ memberShowId: 'shw_me' })).status).toBe(200);
+    expect(bodies.every((b) => b.reviewer && !/@/.test(b.reviewer))).toBe(true);
+  });
+});

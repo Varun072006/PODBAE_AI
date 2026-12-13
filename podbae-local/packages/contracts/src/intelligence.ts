@@ -73,7 +73,10 @@ export const DISMISS_REASONS = ['not_my_vibe', 'wrong_topic', 'too_big', 'too_sm
 /** Sponsor cards offer only these reasons (Layer 2). */
 export const SPONSOR_DISMISS_REASONS = ['not_my_audience', 'category_conflict', 'too_big', 'already_contacted', 'other'] as const;
 /** 'contacted' = "Mark as contacted" on a sponsor card: logged as an event, nothing is sent. */
-export const OPPORTUNITY_ACTIONS = ['open', 'save', 'unsave', 'dismiss', 'message', 'invite', 'contacted'] as const;
+export const OPPORTUNITY_ACTIONS = ['open', 'save', 'unsave', 'dismiss', 'message', 'invite', 'contacted',
+  // Phase 5: the creator reports what happened next (outcome tracking) and whether the recommendation helped
+  'reply', 'meeting', 'partnership', 'deal', 'no_response', 'declined', 'helpful', 'not_helpful'] as const;
+export const OUTCOME_ACTIONS = ['reply', 'meeting', 'partnership', 'deal', 'no_response', 'declined'] as const;
 export const OpportunityActionSchema = z.object({
   action: z.enum(OPPORTUNITY_ACTIONS), reason: z.enum(DISMISS_REASONS).optional(), note: z.string().max(300).optional(),
 }).refine((b) => b.action !== 'dismiss' || !!b.reason, { message: 'Dismiss needs a reason', path: ['reason'] });

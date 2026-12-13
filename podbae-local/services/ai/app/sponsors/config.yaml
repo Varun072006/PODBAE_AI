@@ -21,6 +21,7 @@ factors:
   breadth: {weight: 0.15, scale: 3.0}                                  # distinct sponsored shows, diminishing returns
   audience_size_fit: {weight: 0.10}                                    # DEFINED, DISABLED: no audience data
   geo_fit: {weight: 0.05}                                              # DEFINED, DISABLED: no audience data
+  commercial_accessibility: {weight: 0.0}                              # founder-v1 profile (weights.yaml); registered brands only
 class_weight: {declared_sponsorship: 1.0, likely_sponsorship: 0.5}   # likely_sponsorship counts at reduced weight
 
 confidence:
@@ -42,6 +43,9 @@ why_now:
   rising_min_recent: 3
   rising_ratio: 1.5
   campaign_days: 30
+  back_gap_days: 120          # Phase 5: newest sponsorship after >= this many days of silence ...
+  back_recent_days: 30        # ... and within this many days -> "back advertising after a break"
+  reinterest_days: 60         # member saved / contacted the brand before and it sponsored again within this window
 
 ranking:
   min_fit: 45

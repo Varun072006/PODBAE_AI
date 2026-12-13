@@ -1,0 +1,34 @@
+# Cultural / seasonal calendar for proactive "timely ideas" (Phase 5). Annual, recurring. Dates are month-day ranges;
+# moving holidays use their usual window. Topics are ids from the fixed taxonomy (intel/understanding/taxonomy.yaml).
+# Region: most entries are US observances (PodBae's launch market); edit or add regional ones here.
+version: events-v1
+lead_days: 45            # surface an event this many days before it starts (and while it is running)
+events:
+  - {id: new_year,        name: "New Year resolutions season", start: "01-01", end: "01-31", region: global,
+     topics: [self_improvement, fitness_exercise, nutrition_diet, investing_personal_finance, careers_work]}
+  - {id: black_history,   name: "Black History Month", start: "02-01", end: "02-28", region: US,
+     topics: [history, culture_identity, social_sciences, music]}
+  - {id: super_bowl,      name: "Super Bowl week", start: "02-01", end: "02-12", region: US, topics: [sports_general, comedy]}
+  - {id: valentines,      name: "Valentine's Day", start: "02-01", end: "02-14", region: global, topics: [relationships_dating, sexuality_intimacy]}
+  - {id: tax_season,      name: "Tax season", start: "02-01", end: "04-15", region: US, topics: [investing_personal_finance, entrepreneurship]}
+  - {id: womens_history,  name: "Women's History Month", start: "03-01", end: "03-31", region: US,
+     topics: [history, culture_identity, entrepreneurship, leadership_management]}
+  - {id: march_madness,   name: "March Madness", start: "03-15", end: "04-08", region: US, topics: [sports_general]}
+  - {id: earth_day,       name: "Earth Day", start: "04-15", end: "04-22", region: global, topics: [nature_environment, outdoors_travel, home_garden]}
+  - {id: mental_health,   name: "Mental Health Awareness Month", start: "05-01", end: "05-31", region: US,
+     topics: [mental_health, self_improvement, alternative_health]}
+  - {id: mothers_day,     name: "Mother's Day", start: "05-01", end: "05-12", region: US, topics: [parenting, relationships_dating]}
+  - {id: pride,           name: "Pride Month", start: "06-01", end: "06-30", region: global, topics: [culture_identity, relationships_dating]}
+  - {id: fathers_day,     name: "Father's Day", start: "06-08", end: "06-21", region: US, topics: [parenting]}
+  - {id: summer_travel,   name: "Summer travel season", start: "06-15", end: "08-15", region: global, topics: [outdoors_travel, food_cooking]}
+  - {id: back_to_school,  name: "Back to school", start: "08-01", end: "09-10", region: US, topics: [learning_howto, parenting, kids_stories, language_learning]}
+  - {id: hispanic_heritage, name: "Hispanic Heritage Month", start: "09-15", end: "10-15", region: US, topics: [culture_identity, history, music]}
+  - {id: podcast_day,     name: "International Podcast Day", start: "09-25", end: "09-30", region: global, topics: [technology_gadgets, marketing_sales, entrepreneurship]}
+  - {id: halloween,       name: "Halloween / spooky season", start: "10-01", end: "10-31", region: global,
+     topics: [paranormal_mystery, true_crime, fiction_audio_drama, film_tv]}
+  - {id: breast_cancer,   name: "Breast Cancer Awareness Month", start: "10-01", end: "10-31", region: global, topics: [medicine_healthcare, alternative_health]}
+  - {id: veterans_day,    name: "Veterans Day", start: "11-05", end: "11-11", region: US, topics: [history, politics_government]}
+  - {id: thanksgiving,    name: "Thanksgiving", start: "11-15", end: "11-28", region: US, topics: [food_cooking, relationships_dating, personal_journals]}
+  - {id: small_business,  name: "Small Business Saturday", start: "11-20", end: "11-30", region: US, topics: [entrepreneurship, marketing_sales]}
+  - {id: holidays,        name: "Holiday season", start: "12-01", end: "12-31", region: global,
+     topics: [food_cooking, crafts_diy, film_tv, christianity, music, kids_stories]}

@@ -226,3 +226,36 @@ intelRouter.post('/api/admin/intel/ingest', requireAdmin, h(async (req, res) => 
   try { const r = await intel('/ingest/rss', { json: { rss_url: b.rssUrl, force: b.force } }); raw(res, r.status, r.body); }
   catch (e) { if (e instanceof IntelDown) throw new HttpError(503, 'AI service unavailable'); throw e; }
 }));
+
+// ---- Phase 5: creator / admin corrections of a show's classification; creator "timely ideas" ----
+const CorrectionBody = z.object({ field: z.enum(['conversational_style', 'topics', 'guest_friendly']),
+  value: z.union([z.string().max(40), z.array(z.string().max(40)).max(8), z.boolean()]), note: z.string().max(300).optional() });
+intelRouter.put('/api/intel/my/corrections', requireAuth, h(async (req, res) => {
+  const b = parse(CorrectionBody, req.body ?? {});
+  const { link } = await myLink(req.user!.id);
+  const sid = await resolveShowId(link);
+  if (!sid) throw new HttpError(404, 'Connect your RSS feed first');
+  try {
+    const r = await intel(`/shows/${sid}/corrections`, { method: 'PUT', json: { ...b, actor: 'creator', who: `user ${req.user!.id}` } });
+    raw(res, r.status, r.body);
+  } catch (e) { if (e instanceof IntelDown) throw new HttpError(503, 'AI service unavailable'); throw e; }
+}));
+intelRouter.put('/api/admin/intel/shows/:id/corrections', requireAdmin, h(async (req, res) => {
+  const b = parse(CorrectionBody, req.body ?? {});
+  try {
+    const r = await intel(`/shows/${encodeURIComponent(req.params.id)}/corrections`, { method: 'PUT',
+      json: { ...b, actor: 'admin', who: req.user!.name ?? `admin ${req.user!.id}` } });
+    raw(res, r.status, r.body);
+  } catch (e) { if (e instanceof IntelDown) throw new HttpError(503, 'AI service unavailable'); throw e; }
+}));
+intelRouter.get('/api/admin/intel/corrections', requireAdmin, h(async (_req, res) => {
+  try { const r = await intel('/admin/corrections'); raw(res, r.status, r.body); }
+  catch (e) { if (e instanceof IntelDown) throw new HttpError(503, 'AI service unavailable'); throw e; }
+}));
+intelRouter.get('/api/intel/my/signals', requireAuth, h(async (req, res) => {
+  const { link } = await myLink(req.user!.id);
+  const sid = await resolveShowId(link);
+  if (!sid) return raw(res, 200, { ideas: [], notes: ['Connect your RSS feed to get timely ideas.'], needs_data: [] });
+  try { const r = await intel(`/members/${sid}/signals`); raw(res, r.status, r.body); }
+  catch (e) { if (e instanceof IntelDown) return raw(res, 200, { ideas: [], notes: ['The intelligence service is unavailable right now.'], needs_data: [] }); throw e; }
+}));

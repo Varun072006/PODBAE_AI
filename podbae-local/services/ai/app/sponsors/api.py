@@ -221,3 +221,14 @@ def brand_link(brand_id: str, body: LinkIn) -> JSONResponse:
         return safe({"brand_id": brand_id, "advertiser_ref": r.advertiser_ref, "active_campaign": r.active_campaign})
 
 
+
+
+@router.get("/sponsor-opportunities/emerging")
+def emerging(member_show_id: str, limit: int = Query(15, ge=1, le=50)) -> JSONResponse:
+    """Phase 5: emerging advertisers (talked about on similar shows, no podcast ad seen). Always 'Discovery lead'."""
+    from .emerging import emerging_for_member
+    with session_scope() as s:
+        try:
+            return safe(emerging_for_member(s, member_show_id, sp.get_config(), limit=limit))
+        except ValueError as exc:
+            _err(exc, 404)

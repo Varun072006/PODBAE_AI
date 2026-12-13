@@ -20,7 +20,29 @@ from .trust.audit import audit
 from .trust.provenance import add_evidence, get_source, record
 
 KINDS = {"countries": "audience.top_countries", "cities": "audience.top_cities", "age_bands": "audience.age_bands",
-         "totals": "audience.totals"}
+         "totals": "audience.totals",
+         # Phase 5 (hosting-platform exports): demographics, episode-level performance, downloads over time
+         "gender": "audience.gender", "episodes": "audience.episode_performance", "timeseries": "audience.downloads_timeseries"}
+PROVIDERS = {"apple_podcasts_connect": "Apple Podcasts Connect", "spotify_for_creators": "Spotify for Creators", "libsyn": "Libsyn",
+             "buzzsprout": "Buzzsprout", "captivate": "Captivate", "acast": "Acast", "megaphone": "Megaphone", "simplecast": "Simplecast",
+             "transistor": "Transistor", "podbean": "Podbean", "other": "Other / manual"}
+# What each export usually looks like, so the importer can suggest a mapping and the UI can tell creators what to export.
+TEMPLATES = {
+    "timeseries": {"label": "Downloads over time (daily or weekly)", "columns": "date + downloads / plays / streams",
+                   "gives": "downloads in the last 30 and 90 days, growth trend"},
+    "episodes": {"label": "Episode performance", "columns": "episode title + downloads (+ completion / consumption %)",
+                 "gives": "best-performing episodes and topics, average completion"},
+    "countries": {"label": "Top countries", "columns": "country + downloads or %", "gives": "listener geography"},
+    "cities": {"label": "Top cities", "columns": "city + downloads or %", "gives": "local venue / sponsor opportunities"},
+    "age_bands": {"label": "Age", "columns": "age band (18-24, 65+) + %", "gives": "audience demographics"},
+    "gender": {"label": "Gender", "columns": "gender + %", "gives": "audience demographics"},
+    "totals": {"label": "Totals", "columns": "downloads, followers / subscribers, average consumption %", "gives": "audience size"},
+}
+PROVIDER_HINTS = {"apple_podcasts_connect": ("engaged listeners", "consumption", "apple"),
+                  "spotify_for_creators": ("streams", "starts", "followers", "spotify"),
+                  "libsyn": ("libsyn",), "buzzsprout": ("buzzsprout",), "captivate": ("captivate",), "acast": ("acast", "listens"),
+                  "megaphone": ("megaphone", "impressions"), "simplecast": ("simplecast",)}
+DATE_RX = re.compile(r"^\s*(\d{4})-(\d{1,2})-(\d{1,2})|^\s*(\d{1,2})/(\d{1,2})/(\d{4})")
 MAX_ROWS, MAX_BYTES = 5000, 2_000_000
 AGE_BAND = re.compile(r"^\s*(?:under\s*\d{1,2}|<\s*\d{1,2}|\d{1,2}\s*[-–to]+\s*\d{1,2}|\d{1,2}\s*\+|\d{1,2}\s*(?:and|&)\s*(?:over|older|up))\s*$", re.I)
 
@@ -63,6 +85,23 @@ def suggest_mapping(cols: list[str]) -> dict[str, Any]:
         return {"kind": kind, "label_col": label, "value_col": find("download", "listen", "plays", "streams", "count", skip=(label,)),
                 "percent_col": find("percent", "%", "share", skip=(label,))}
 
+    def with_provider(m: dict[str, Any]) -> dict[str, Any]:
+        joined = " ".join(low.values())
+        m["provider"] = next((p for p, keys in PROVIDER_HINTS.items() if any(k in joined for k in keys)), "other")
+        return m
+
+    if find("date", "day", "week", "month") and find("download", "listen", "plays", "streams", "starts"):
+        d = find("date", "day", "week", "month")
+        return with_provider({"kind": "timeseries", "label_col": d, "value_col": find("download", "listen", "plays", "streams", "starts", skip=(d,))})
+    if find("episode", "title") and find("download", "listen", "plays", "streams", "starts"):
+        e = find("episode", "title")
+        return with_provider({"kind": "episodes", "label_col": e,
+                              "value_col": find("download", "listen", "plays", "streams", "starts", skip=(e,)),
+                              "completion_col": find("completion", "consumption", "avg listen", "average listen", skip=(e,))})
+    if find("gender", "sex"):
+        g = find("gender", "sex")
+        return with_provider({"kind": "gender", "label_col": g, "value_col": find("download", "listen", "count", skip=(g,)),
+                              "percent_col": find("percent", "%", "share", skip=(g,))})
     if find("country"):
         return dim("countries", "country")
     if find("city"):
@@ -106,7 +145,36 @@ def parse_with_mapping(kind: str, mapping: dict, rows: list[dict[str, str]]) -> 
         if not out:
             raise UploadError("no numeric totals could be read with that mapping")
         return out, warns
+    if kind == "timeseries":
+        return _parse_timeseries(mapping, rows, warn) + (warns,)
     lc, vc, pc = mapping.get("label_col"), mapping.get("value_col"), mapping.get("percent_col")
+    if kind == "episodes":
+        cc = mapping.get("completion_col")
+        if not lc or not vc:
+            raise UploadError("episodes mapping needs label_col (episode title) and value_col (downloads)")
+        eps = []
+        for i, r in enumerate(rows, start=2):
+            t = r.get(lc, "").strip()
+            v = _num(r.get(vc, ""))
+            if not t or v is None:
+                continue
+            item: dict[str, Any] = {"label": t[:200], "count": v}
+            if cc:
+                c = _num(r.get(cc, ""))
+                if c is not None and c <= 1.0 and "%" not in (r.get(cc) or ""):
+                    c = c * 100                                  # 0.62 -> 62 %
+                if c is not None and not 0 <= c <= 100:
+                    warn("out_of_range", f"row {i}: completion {c} is outside 0-100", row=i)
+                item["completion_pct"] = c
+            eps.append(item)
+        if not eps:
+            raise UploadError("no usable episode rows with that mapping")
+        eps.sort(key=lambda x: -x["count"])
+        comp = [x["completion_pct"] for x in eps if x.get("completion_pct") is not None]
+        avg = round(sum(x["count"] for x in eps) / len(eps), 1)
+        return {"episodes": eps[:500], "n": len(eps), "avg_downloads": avg,
+                "avg_completion_pct": round(sum(comp) / len(comp), 1) if comp else None,
+                "top": [x["label"] for x in eps[:5]]}, warns
     if not lc or (not vc and not pc):
         raise UploadError("mapping needs label_col and at least one of value_col / percent_col")
     items = []
@@ -145,6 +213,49 @@ def parse_with_mapping(kind: str, mapping: dict, rows: list[dict[str, str]]) -> 
     return items, warns
 
 
+def _date(v: str):
+    from datetime import date
+    m = DATE_RX.match(v or "")
+    if not m:
+        return None
+    try:
+        return date(int(m.group(1)), int(m.group(2)), int(m.group(3))) if m.group(1) else date(int(m.group(6)), int(m.group(4)), int(m.group(5)))
+    except ValueError:
+        return None
+
+
+def _parse_timeseries(mapping: dict, rows: list[dict[str, str]], warn) -> tuple:
+    """Downloads over time -> last 30 / 90 days, the 90 days before, growth. Dates must be ISO (2026-11-30) or M/D/YYYY."""
+    from datetime import timedelta
+    lc, vc = mapping.get("label_col"), mapping.get("value_col")
+    if not lc or not vc:
+        raise UploadError("timeseries mapping needs label_col (date) and value_col (downloads)")
+    pts = []
+    for i, r in enumerate(rows, start=2):
+        d, v = _date(r.get(lc, "")), _num(r.get(vc, ""))
+        if d is None:
+            warn("bad_date", f"row {i}: {r.get(lc)!r} is not a date (use 2026-11-30 or 11/30/2026)", row=i)
+            continue
+        if v is None:
+            continue
+        pts.append((d, v))
+    if not pts:
+        raise UploadError("no dated rows with numbers could be read")
+    pts.sort()
+    last = pts[-1][0]
+    tot = lambda a, b: sum(v for d, v in pts if a < d <= b)  # noqa: E731
+    d30, d90 = tot(last - timedelta(days=30), last), tot(last - timedelta(days=90), last)
+    prev90 = tot(last - timedelta(days=180), last - timedelta(days=90))
+    covered = (last - pts[0][0]).days
+    summary = {"through": last.isoformat(), "from": pts[0][0].isoformat(), "days_covered": covered,
+               "downloads_30d": d30, "downloads_90d": d90,
+               "downloads_prev_90d": prev90 if covered >= 180 else None,
+               "growth_90d_pct": round(100 * (d90 - prev90) / prev90, 1) if covered >= 180 and prev90 > 0 else None}
+    if covered < 90:
+        warn("short_period", f"only {covered} days covered: 90-day figures are partial")
+    return {"points": [{"date": d.isoformat(), "count": v} for d, v in pts[-400:]], "summary": summary},
+
+
 def store_upload(s: Session, show_id: str, user_id: str | None, filename: str, raw: bytes, mapping: dict) -> dict:
     cols, rows = read_csv(raw)
     kind = mapping.get("kind")
@@ -161,14 +272,19 @@ def store_upload(s: Session, show_id: str, user_id: str | None, filename: str, r
     s.flush()
     src = get_source(s, "creator_upload", "creator", "Analytics exported by the show's creator; unverified by us but first-party")
     flagged = any(w["code"] in ("negative", "implausible", "out_of_range", "percent_sum", "not_numeric", "single_dominant") for w in warns)
-    prov = record(s, "show", show_id, KINDS[kind], {"data": parsed, "plausibility_flags": [w["code"] for w in warns]}, source=src,
+    provider = mapping.get("provider") if mapping.get("provider") in PROVIDERS else "other"
+    period = {k: mapping.get(k) for k in ("period_start", "period_end") if mapping.get(k)}
+    prov = record(s, "show", show_id, KINDS[kind], {"data": parsed, "plausibility_flags": [w["code"] for w in warns],
+                                                    "provider": PROVIDERS[provider], **({"reporting_period": period} if period else {})},
+                  source=src,
                   tier="creator_provided", method="parsed", confidence=0.4 if flagged else 0.85,
                   source_ref=f"audience_upload:{up.id}:{filename}:{sha[:12]}")
     add_evidence(s, "show", show_id, KINDS[kind], f"Creator upload '{filename}' ({len(rows)} rows, sha256 {sha[:12]})",
                  {"url": f"audience_upload:{up.id}", "file_sha256": sha}, src)
     audit(s, f"user:{user_id or 'unknown'}", "audience_upload", "show", show_id, {"kind": kind, "rows": len(rows), "warnings": len(warns)})
     return {"upload_id": up.id, "kind": kind, "field": KINDS[kind], "rows_read": len(rows), "stored": True, "data_tier": "creator_provided",
-            "flagged_implausible": flagged, "warnings": warns, "provenance_id": prov.id, "preview": parsed if kind == "totals" else parsed[:10]}
+            "flagged_implausible": flagged, "warnings": warns, "provenance_id": prov.id, "provider": PROVIDERS[provider],
+            "preview": parsed if isinstance(parsed, dict) else parsed[:10]}
 
 
 def save_creator_profile(s: Session, show_id: str, user_id: str | None, goals: list[str] | None, openness: str | None,

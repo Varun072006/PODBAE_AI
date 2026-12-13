@@ -51,7 +51,9 @@ def _cfg() -> dict:
 
 
 def get_config() -> dict:
-    return copy.deepcopy(_cfg())
+    """sponsors/config.yaml with the ACTIVE sponsor weight profile applied (SPONSOR_WEIGHTS_PROFILE selects it)."""
+    from ..opportunities.profiles import apply
+    return apply(copy.deepcopy(_cfg()), "sponsor")
 
 
 # ───────────────────────── brand index (one load per run) ─────────────────────────
@@ -267,6 +269,19 @@ def f_breadth(b: Brand, idx: BrandIndex, cfg: dict) -> FactorResult:
                         [{"field": "sponsorship_events", "side": "candidate", "tier": "verified", "confidence": 0.9, "fresh": True, "method": "rule"}])
 
 
+def f_accessibility(b: Brand, idx: BrandIndex) -> FactorResult:
+    """Founder-v1 'commercial accessibility': is this brand realistically reachable for an independent podcaster?
+    Measured only where we KNOW: a brand registered on PodBae with an active campaign is fully accessible (verified).
+    Everything else needs company-size / decision-maker data (contact enrichment), so it is disabled, never guessed."""
+    regs = [r for r in idx.registrations.get(b.id, []) if r.active_campaign]
+    if regs:
+        return FactorResult("commercial_accessibility", "used", 1.0, {"registered_on_podbae": True},
+                            [{"field": "brand_registrations", "side": "candidate", "tier": "verified", "confidence": 1.0, "fresh": True,
+                              "method": "registration"}])
+    return FactorResult("commercial_accessibility", "disabled", None, {}, [],
+                        "needs company size / decision-maker data (contact enrichment) unless the brand is registered on PodBae")
+
+
 def f_disabled(name: str) -> FactorResult:
     return FactorResult(name, "disabled", None, {}, [], "no audience data for the member and the brand's shows (needs creator analytics)")
 
@@ -291,7 +306,8 @@ def readiness(b: Brand, idx: BrandIndex, m: ShowFeatures, cfg: dict, as_of: date
     return {"level": "discovery_lead", "label": "Discovery lead", "reason": "Seen sponsoring podcasts, but not recently enough / not declared often enough to count as a lead."}, contact
 
 
-def why_now(s: Session, b: Brand, idx: BrandIndex, nb: dict[str, float], m: ShowFeatures, cfg: dict, as_of: datetime) -> list[dict]:
+def why_now(s: Session, b: Brand, idx: BrandIndex, nb: dict[str, float], m: ShowFeatures, cfg: dict, as_of: datetime,
+            history: dict | None = None) -> list[dict]:
     w = cfg["why_now"]
     out = []
     for win in w["similar_windows"]:
@@ -327,6 +343,28 @@ def why_now(s: Session, b: Brand, idx: BrandIndex, nb: dict[str, float], m: Show
     p = sum(1 for e in evs if 90 < days_between(as_of, e.date) <= 180)
     if r >= int(w["rising_min_recent"]) and r >= float(w["rising_ratio"]) * max(p, 1):
         out.append({"code": "sponsor_rising", "label": "Activity rising", "evidence": [], "detail": {"recent_90d": r, "prior_90d": p, "window_days": 90}})
+    # Phase 5: back after a break = the newest sponsorship is recent AND follows a long silence
+    dated = sorted((e for e in evs if 0 <= days_between(as_of, e.date)), key=lambda e: e.date, reverse=True)
+    if len(dated) >= 2 and days_between(as_of, dated[0].date) <= float(w.get("back_recent_days", 30)):
+        prev = next((e for e in dated[1:] if days_between(dated[0].date, e.date) > 0), None)
+        gap = days_between(dated[0].date, prev.date) if prev else 0
+        if prev is not None and gap >= float(w.get("back_gap_days", 120)):
+            e = dated[0]
+            out.append({"code": "sponsor_back", "label": "Back advertising after a break",
+                        "evidence": [{"episode_id": e.episode_id, "date": _iso_d(e.date), "title": e.episode_title, "show": idx.titles.get(e.show_id, "")}],
+                        "detail": {"gap_days": int(gap)}})
+    # Phase 5: the member saved / contacted this brand before, and it is sponsoring again
+    past = [(t, ts) for t, ts in (history or {}).get(b.id, []) if t in ("save", "contact")]
+    from ..opportunities.models import OpportunityEvent as _OE      # saves are not cooldown events: read them directly
+    past += [("save", ts) for (ts,) in s.execute(select(_OE.ts).where(_OE.member_show_id == m.show_id, _OE.target_show_id == b.id,
+                                                                     _OE.type == "save"))]
+    if past and dated and days_between(as_of, dated[0].date) <= float(w.get("reinterest_days", 60)):
+        first = min(ts for _t, ts in past)
+        if dated[0].date > first:
+            e = dated[0]
+            out.append({"code": "sponsor_reinterest", "label": "Previously interested sponsor is active again",
+                        "evidence": [{"episode_id": e.episode_id, "date": _iso_d(e.date), "title": e.episode_title, "show": idx.titles.get(e.show_id, "")}],
+                        "detail": {"your_interest_on": _iso_d(first)}})
     for reg in idx.registrations.get(b.id, []):
         if reg.active_campaign and reg.campaign_started_at and 0 <= days_between(as_of, reg.campaign_started_at) <= float(w["campaign_days"]):
             out.append({"code": "sponsor_campaign", "label": "PodBae campaign just launched", "evidence": [],
@@ -350,6 +388,8 @@ def factor_part(f: dict, target: str) -> dict | None:
         return ex.part("sponsor.breadth.one" if i["n_shows"] == 1 else "sponsor.breadth", n=i["n_shows"])
     if n == "recency":
         return ex.part("sponsor.recency", days=i["days_since_last"])
+    if n == "commercial_accessibility" and i.get("registered_on_podbae"):
+        return ex.part("sponsor.accessible", target=target)
     return None
 
 
@@ -363,6 +403,10 @@ def why_part(t: dict) -> dict | None:
         return ex.part("why.sponsor_rising", recent=d["recent_90d"], prior=d["prior_90d"], window=d["window_days"])
     if t["code"] == "sponsor_campaign":
         return ex.part("why.sponsor_campaign", date=d["started_on"])
+    if t["code"] == "sponsor_back":
+        return ex.part("why.sponsor_back", gap=d["gap_days"])
+    if t["code"] == "sponsor_reinterest":
+        return ex.part("why.sponsor_reinterest")
     return None
 
 
@@ -401,6 +445,8 @@ def compute(s: Session, corpus: Corpus, idx: BrandIndex, member_id: str, cfg: di
                    (f_category(b, m), fc["category_fit"]["weight"]), (f_recency(b, cfg, at), fc["recency"]["weight"]),
                    (f_breadth(b, idx, cfg), fc["breadth"]["weight"]), (f_disabled("audience_size_fit"), fc["audience_size_fit"]["weight"]),
                    (f_disabled("geo_fit"), fc["geo_fit"]["weight"])]
+        if float(fc.get("commercial_accessibility", {}).get("weight", 0)) > 0:      # founder-v1 profile only
+            results.append((f_accessibility(b, idx), fc["commercial_accessibility"]["weight"]))
         fit, rows = combine_rows([(r, float(w)) for r, w in results])
         conf = evidence_confidence(rows, cfg)
         nsup = next((f["inputs"].get("n_supporting_shows", 0) for f in rows if f["name"] == "lookalike_affinity"), 0)
@@ -415,7 +461,9 @@ def compute(s: Session, corpus: Corpus, idx: BrandIndex, member_id: str, cfg: di
         scored.append({
             "target_show_id": bid, "target_title": display_name(b), "type": "sponsor", "type_reason": "brand seen sponsoring shows like yours",
             "target": {"brand_id": bid, "target_id": bid, "name": display_name(b), "title": display_name(b), "domain": b.primary_domain, "categories": [c["label"] for c in _brand_cats(b)],
-                       "status": b.status, "is_member": False, "registered": bool(idx.registrations.get(bid))},
+                       "status": b.status, "is_member": False, "registered": bool(idx.registrations.get(bid)),
+                       # Phase 5: Fay's three advertiser types (emerging ones are listed separately: they have no ad history)
+                       "advertiser_type": "registered" if idx.registrations.get(bid) else "historical"},
             "fit": fit, "factors": rows, "confidence": conf, "readiness": rd, "contact_status": contact, "conversion": CONVERSION,
             "why_now": [], "candidate_sources": ["lookalike_shows"], "gate": {},
             "evidence": {"events": [{"event_id": e.id, "class": e.cls, "reviewed": e.reviewed, "show_id": e.show_id, "show": idx.titles.get(e.show_id, ""),
@@ -427,7 +475,7 @@ def compute(s: Session, corpus: Corpus, idx: BrandIndex, member_id: str, cfg: di
         })
     qualified = [r for r in scored if ranking.qualifies(r, cfg)]
     for r in qualified:
-        r["why_now"] = why_now(s, idx.brands[r["target_show_id"]], idx, nb, m, cfg, at)
+        r["why_now"] = why_now(s, idx.brands[r["target_show_id"]], idx, nb, m, cfg, at, history)
     ranked = sorted(qualified, key=lambda x: ranking.base_key(x, seen or {}))
     below = sorted((r for r in scored if not ranking.qualifies(r, cfg)), key=lambda x: ranking.base_key(x, seen or {}))
     for i, r in enumerate(ranked):

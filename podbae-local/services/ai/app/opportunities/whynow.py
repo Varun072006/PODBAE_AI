@@ -5,9 +5,11 @@ write a generic "now is a great time"). Every trigger carries its evidence: epis
   shared_topic_recent    candidate published an episode supporting a topic you share within shared_topic_days
   recent_guest_episodes  candidate ran guest episodes (guest-rule evidence) within guest_episode_days
   reactivated            candidate's newest episode ended a gap of >= reactivated_gap_days, within reactivated_recent_days
-  cadence_increased      median gap of the last n episodes < cadence_ratio x the median gap of the n before"""
+  cadence_increased      median gap of the last n episodes < cadence_ratio x the median gap of the n before
+  new_season             (Phase 5) a recent episode title announces a new season / premiere / return"""
 from __future__ import annotations
 
+import re
 from statistics import median
 
 from sqlalchemy.orm import Session
@@ -16,7 +18,9 @@ from .features import Corpus, ShowFeatures, days_between, redact
 
 LABELS = {"joined_podbae": "Recently joined PodBae", "shared_topic_recent": "New episode on a shared topic",
           "recent_guest_episodes": "Recently ran guest episodes", "reactivated": "Back after a break",
-          "cadence_increased": "Publishing more often"}
+          "cadence_increased": "Publishing more often", "new_season": "New season just launched"}
+SEASON_RX = re.compile(r"\b(season\s*\d+|s\d{1,2}\s*[:|-]?\s*e0?1\b|season\s+premiere|series\s+premiere|new\s+season|is\s+back\b|"
+                       r"we'?re\s+back\b|returns\b)", re.I)
 
 
 def _ep(e) -> dict:
@@ -77,6 +81,16 @@ def triggers(s: Session, corpus: Corpus, m: ShowFeatures, c: ShowFeatures, share
         if prior > 0 and recent < float(w["cadence_ratio"]) * prior:
             out.append({"code": "cadence_increased", "label": LABELS["cadence_increased"], "evidence": [_ep(dates[0])],
                         "detail": {"recent_median_gap_days": round(recent, 1), "prior_median_gap_days": round(prior, 1)}})
+
+    season_days = float(w.get("new_season_days", 30))
+    for e in dates[:5]:
+        if days_between(now, e.published_at) > season_days or days_between(now, e.published_at) < 0:
+            break
+        m_ = SEASON_RX.search(e.title or "")
+        if m_:
+            out.append({"code": "new_season", "label": LABELS["new_season"], "evidence": [_ep(e)],
+                        "detail": {"cue": m_.group(0).strip(), "window_days": int(season_days)}})
+            break
 
     order = {k: i for i, k in enumerate(w["priority"])}
     return sorted(out, key=lambda t: order.get(t["code"], 99))

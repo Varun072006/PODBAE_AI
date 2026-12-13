@@ -1,0 +1,56 @@
+# Vibe Logic(TM) weight profiles. Each profile is a VERSION: it is stamped on every score (scoring_version), so scores made
+# with different weights are never compared as if they were the same thing.
+#
+# Pick the active profile with OPP_WEIGHTS_PROFILE (podcast partners) and SPONSOR_WEIGHTS_PROFILE (sponsors) in .env.
+# Adjust a profile by editing it here; give it a new name when you change numbers that were already in use.
+#
+# A factor without data (e.g. audience until creators upload analytics) is excluded and the other weights are
+# renormalised; it lowers evidence confidence instead of being guessed. Weight 0 = not part of this profile.
+
+partner:
+  default: fit-draft-v2
+  profiles:
+    fit-draft-v2:
+      status: draft-unapproved-by-founder
+      note: "Team draft from the Phase 1 store's measured distributions (PHASE2_REPORT.md)."
+      weights: {topic_alignment: 0.30, content_similarity: 0.25, vibe_compatibility: 0.15, format_compatibility: 0.10,
+                activity_match: 0.08, collaboration_openness: 0.12, audience_size_parity: 0.08, geo_overlap: 0.06,
+                genre_relevance: 0.0, tone_compatibility: 0.0}
+    founder-v1:
+      status: proposed-by-founder-experimental
+      note: >-
+        Founder's proposed podcast model (100 points): vibe alignment 30, genre relevance 25, audience alignment 20,
+        tone compatibility 15, keywords & topics 10. Audience alignment switches on when both shows have audience data
+        (creator uploads / third-party estimates). To be calibrated against human labels and real outcomes.
+      mapping:
+        vibe alignment: vibe_compatibility
+        genre relevance: genre_relevance
+        audience alignment: audience_size_parity
+        tone compatibility: tone_compatibility
+        keywords & topics: topic_alignment
+      weights: {vibe_compatibility: 0.30, genre_relevance: 0.25, audience_size_parity: 0.20, tone_compatibility: 0.15,
+                topic_alignment: 0.10, content_similarity: 0.0, format_compatibility: 0.0, activity_match: 0.0,
+                collaboration_openness: 0.0, geo_overlap: 0.0}
+
+sponsor:
+  default: sponsor-draft-v1
+  profiles:
+    sponsor-draft-v1:
+      status: draft-unapproved-by-founder
+      note: "Team draft (PHASE3_REPORT.md)."
+      weights: {lookalike_affinity: 0.35, momentum: 0.15, category_fit: 0.20, recency: 0.15, breadth: 0.15,
+                audience_size_fit: 0.10, geo_fit: 0.05, commercial_accessibility: 0.0}
+    sponsor-founder-v1:
+      status: proposed-by-founder-experimental
+      note: >-
+        Founder's proposed sponsor model (100 points): brand & values alignment 25, audience relevance 25, commercial
+        accessibility 20, sponsorship activity 15, timing & geography 15. Commercial accessibility is measured only for
+        PodBae-registered advertisers until company-size data (contact enrichment) exists; geography needs audience data.
+      mapping:
+        brand & values alignment: category_fit
+        audience relevance: lookalike_affinity
+        commercial accessibility: commercial_accessibility
+        sponsorship activity: momentum + recency + breadth (5 + 5 + 5)
+        timing & geography: geo_fit (timing is carried by the why-now triggers)
+      weights: {category_fit: 0.25, lookalike_affinity: 0.25, commercial_accessibility: 0.20, momentum: 0.05, recency: 0.05,
+                breadth: 0.05, geo_fit: 0.15, audience_size_fit: 0.0}

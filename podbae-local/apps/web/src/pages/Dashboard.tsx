@@ -6,6 +6,7 @@ import { AppLayout } from '../components/Layout';
 import { MatchCard, type MatchRow } from '../components/MatchCard';
 import { OpportunitiesPanel } from '../components/OpportunityCard';
 import { SponsorPanel } from '../components/SponsorCard';
+import { TimelyIdeas } from '../components/Phase5';
 import { Badge, Button, Card, Dialog, Empty, Input, Spinner, Tabs, toast } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { useMe } from '../lib/auth';
@@ -65,6 +66,7 @@ function Predictions() {
   const rows: any[] = data?.predictions ?? [];
   return (
     <div className="space-y-4">
+      <TimelyIdeas />
       {data?.partnerOpportunities && <OpportunitiesPanel data={data.partnerOpportunities} />}
       {data?.sponsorOpportunities && <SponsorPanel data={data.sponsorOpportunities} />}
       {data?.partnerOpportunities && <h2 className="pt-2 text-lg font-semibold">Other opportunities</h2>}

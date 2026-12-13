@@ -143,7 +143,9 @@ def test_no_match_state_with_what_would_help(db):
         assert {"add_goals", "set_openness", "upload_audience"} <= codes
 
 
-def test_list_endpoint_no_match_and_few_states(world, client):
+def test_list_endpoint_no_match_and_few_states(world, client, monkeypatch):
+    # cards expire 14 days after the run's as_of: pin the engine clock to the test's fixed date (not the machine's clock)
+    monkeypatch.setattr(engine, "now", lambda: AS_OF + timedelta(hours=1))
     with session_scope() as s:
         engine.persist(s, run(s), get_config(), engine.fingerprint(s, "shw_m"), 1)
     r = client.get("/v1/opportunities", params={"member_show_id": "shw_m"}).json()

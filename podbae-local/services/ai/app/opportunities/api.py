@@ -171,3 +171,97 @@ def pairs_items(body: PairItemsIn) -> JSONResponse:
 def pairs_agreement() -> JSONResponse:
     with session_scope() as s:
         return safe({**pairlabels.agreement(s), "metrics": pairlabels.metrics(s)})
+
+
+# ───────────────────────── Phase 5: human approval, Match Drops, outcomes, weight profiles ─────────────────────────
+from datetime import datetime as _dt  # noqa: E402
+
+from . import approvals  # noqa: E402
+from .profiles import listing as _weight_listing  # noqa: E402
+
+
+def _parse_when(v: str | None) -> _dt | None:
+    if not v:
+        return None
+    try:
+        return _dt.fromisoformat(v.replace("Z", "")).replace(tzinfo=None)
+    except ValueError as exc:
+        raise HTTPException(422, "deliver_at must be an ISO date/time") from exc
+
+
+class DecisionIn(BaseModel):
+    action: str = Field(pattern="^(approve|reject|defer)$")
+    reviewer: str = Field(min_length=1, max_length=80)
+    reason: str | None = Field(default=None, max_length=40)
+    note: str | None = Field(default=None, max_length=500)
+    deliver_at: str | None = None
+
+
+class DropIn(BaseModel):
+    member_show_id: str = Field(min_length=3, max_length=60)
+    reviewer: str = Field(min_length=1, max_length=80)
+    deliver_at: str | None = None
+
+
+class ManualIn(BaseModel):
+    member_show_id: str = Field(min_length=3, max_length=60)
+    kind: str = Field(pattern="^(partner|sponsor)$")
+    target_id: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=200)
+    note: str = Field(min_length=1, max_length=500)
+    reviewer: str = Field(min_length=1, max_length=80)
+
+
+@router.get("/admin/review/queue")
+def review_queue(status: str = "pending", kind: str | None = Query(None, pattern="^(partner|sponsor)$"),
+                 member_show_id: str | None = None, limit: int = Query(50, ge=1, le=200)) -> JSONResponse:
+    with session_scope() as s:
+        try:
+            return safe(approvals.queue(s, status, kind, member_show_id, limit))
+        except approvals.ApprovalError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/admin/review/{review_id:int}")
+def review_decide(review_id: int, body: DecisionIn) -> JSONResponse:
+    with session_scope() as s:
+        try:
+            return safe(approvals.decide(s, review_id, body.action, body.reviewer, body.reason, body.note, _parse_when(body.deliver_at)))
+        except approvals.ApprovalError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/admin/review/drop")
+def review_drop(body: DropIn) -> JSONResponse:
+    with session_scope() as s:
+        return safe(approvals.schedule_drop(s, body.member_show_id, _parse_when(body.deliver_at), body.reviewer))
+
+
+@router.post("/admin/review/manual")
+def review_manual(body: ManualIn) -> JSONResponse:
+    with session_scope() as s:
+        try:
+            return safe(approvals.add_manual(s, body.member_show_id, body.kind, body.target_id, body.title, body.note, body.reviewer))
+        except approvals.ApprovalError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/admin/review/stats")
+def review_stats() -> JSONResponse:
+    with session_scope() as s:
+        return safe(approvals.stats(s))
+
+
+@router.get("/admin/engine/weights")
+def weight_profiles() -> JSONResponse:
+    return safe(_weight_listing())
+
+
+@router.get("/members/{show_id}/signals")
+def member_signals(show_id: str) -> JSONResponse:
+    from .signals import member_signals as _ms
+    with session_scope() as s:
+        try:
+            return safe(_ms(s, show_id))
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc

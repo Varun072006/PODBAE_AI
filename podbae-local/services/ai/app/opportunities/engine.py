@@ -236,6 +236,10 @@ def persist(s: Session, res: dict, cfg: dict, fp: str, duration_ms: int, kind: s
     for o in existing.values():
         retire(o, "withdrawn")     # below threshold now / gated out (dismissed, blocked) / no longer a candidate
     s.flush()
+    from .approvals import ensure_pending      # Phase 5: every qualified card waits for (or keeps) a human verdict
+    ensure_pending(s, member, kind, list(s.scalars(select(Opportunity).where(
+        Opportunity.member_show_id == member, Opportunity.status == "active", Opportunity.qualified.is_(True), kind_filter(kind)))))
+    s.flush()
     return run
 
 
@@ -385,9 +389,15 @@ def list_for_member(s: Session, member_show_id: str, *, user_id: str | None = No
         OpportunityEvent.member_show_id == member, OpportunityEvent.type == "impression",
         OpportunityEvent.ts >= datetime(at.year, at.month, at.day),
         *( [OpportunityEvent.user_id == user_id] if user_id else [] )))}
+    from . import approvals
+    revs = approvals.reviews_by_target(s, member, kind)
+    awaiting = sum(1 for o in rows if not approvals.visible_to_creator(revs.get(o.target_show_id), at))
+    rows = [o for o in rows if approvals.visible_to_creator(revs.get(o.target_show_id), at)]
     visible = [o for o in rows if o.target_show_id not in suppressed and (o.target_show_id not in seen_supp or o.target_show_id in today)]
     saved = saved_targets(s, member)
     items = [view(o, sd, today, saved) for o in visible[: int(limit)]]
+    for it in items:
+        it["review"] = approvals.review_view(revs.get((it.get("target") or {}).get("target_id") or (it.get("target") or {}).get("show_id")))
     from ..llm_refine.phraser import attach      # Phase 4: cached AI phrasing if any (no provider call here); template otherwise
     items = attach(s, items)
     m = _member_features(s, member, at)
@@ -398,7 +408,9 @@ def list_for_member(s: Session, member_show_id: str, *, user_id: str | None = No
             "stale": stale, "job": {"id": job.id, "status": job.status} if job else None,
             "suppressed": {"dismissed_or_contacted": len(suppressed & {o.target_show_id for o in rows}),
                            "seen_too_often": len(seen_supp & {o.target_show_id for o in rows} - today)},
-            "shown_today_target_ids": sorted(today)}
+            "shown_today_target_ids": sorted(today),
+            "approval": {"required": approvals.required(), "awaiting_review": awaiting},
+            "curated": approvals.manual_items(s, member, kind, at)}
 
 
 def get_opportunity(s: Session, opp_id: str) -> Opportunity:

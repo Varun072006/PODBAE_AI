@@ -14,9 +14,13 @@ import yaml
 CONFIG_PATH = Path(__file__).with_name("config.yaml")
 FACTORS = ["topic_alignment", "content_similarity", "vibe_compatibility", "format_compatibility", "activity_match",
            "collaboration_openness", "audience_size_parity", "geo_overlap"]
+# Phase 5 (founder-v1 profile): extra factors, only computed when the active weight profile gives them weight > 0
+EXTRA_FACTORS = ["genre_relevance", "tone_compatibility"]
 # factors that need data no public source provides: they switch on automatically when both shows have it
 AUTO_DISABLED = {"audience_size_parity", "geo_overlap"}
-EVENT_TYPES = ("impression", "open", "save", "unsave", "dismiss", "contact", "reply", "meeting", "partnership", "invite")
+EVENT_TYPES = ("impression", "open", "save", "unsave", "dismiss", "contact", "reply", "meeting", "partnership", "invite",
+               # Phase 5: creator-reported outcomes + feedback on a delivered recommendation
+               "deal", "no_response", "declined", "helpful", "not_helpful")
 DISMISS_REASONS = ("not_my_vibe", "wrong_topic", "too_big", "too_small", "already_know_them", "other",
                    # sponsor opportunities
                    "not_my_audience", "category_conflict", "already_contacted")
@@ -44,7 +48,9 @@ def validate(cfg: dict[str, Any]) -> None:
 
 
 def get_config() -> dict[str, Any]:
-    return copy.deepcopy(_load())
+    """The YAML config with the ACTIVE weight profile applied (weights.yaml; OPP_WEIGHTS_PROFILE selects it)."""
+    from .profiles import apply
+    return apply(copy.deepcopy(_load()), "partner")
 
 
 def config_hash(cfg: dict[str, Any] | None = None) -> str:
@@ -52,8 +58,10 @@ def config_hash(cfg: dict[str, Any] | None = None) -> str:
 
 
 def scoring_version(cfg: dict[str, Any] | None = None) -> str:
-    return (cfg or _load())["scoring_version"]
+    return (cfg or get_config())["scoring_version"]
 
 
 def reload() -> None:
+    from .profiles import reload as _r
     _load.cache_clear()
+    _r()

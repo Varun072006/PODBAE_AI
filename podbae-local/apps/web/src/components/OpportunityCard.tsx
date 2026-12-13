@@ -1,10 +1,11 @@
 // Layer 4 podcast-partner opportunity. Four measures are shown SEPARATELY and never merged:
 // Fit (draft Vibe Logic) · Evidence confidence · Commercial status · Conversion (not enough data yet).
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Bookmark, ExternalLink, MessageCircle, Send, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, Bookmark, ExternalLink, MessageCircle, Send, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { api } from '../lib/api';
+import { MatchDropNotes } from './Phase5';
 import { Badge, Button, Card, Dialog, Empty, Spinner, toast } from './ui';
 
 const FACTOR_LABEL: Record<string, string> = {
@@ -68,6 +69,40 @@ export function Breakdown({ o }: { o: any }) {
   );
 }
 
+/** Phase 5: shown when a PodBae reviewer approved this recommendation before it was delivered ("AI-powered, human-approved"). */
+export function ReviewBadge({ o }: { o: any }) {
+  if (o.review?.status !== 'approved') return null;
+  return <span data-testid="approved-badge" title={o.review?.note ?? 'Checked by the PodBae team before it reached you'}
+    className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-medium text-green-800 dark:bg-green-900/40 dark:text-green-200">
+    <ShieldCheck className="h-3 w-3" />Approved by the PodBae team</span>;
+}
+
+const OUTCOMES: [string, string][] = [['reply', 'They replied'], ['meeting', 'Meeting booked'], ['partnership', 'Partnership started'],
+  ['deal', 'Deal signed'], ['no_response', 'No response yet'], ['declined', 'They declined']];
+
+/** Phase 5: outcome tracking + feedback. What happened after this recommendation? (feeds the admin funnel and Vibe Logic) */
+export function OutcomeTracker({ o }: { o: any }) {
+  const qc = useQueryClient();
+  const [val, setVal] = useState('');
+  const send = useMutation({
+    mutationFn: (action: string) => api.post(`/api/opportunities/${o.id}/action`, { action }),
+    onSuccess: (_r, action) => { toast(action === 'helpful' || action === 'not_helpful' ? 'Thanks for the feedback' : 'Outcome recorded. Thank you!');
+      qc.invalidateQueries({ queryKey: ['predictions'] }); },
+    onError: (e: Error) => toast(e.message),
+  });
+  return (
+    <div data-testid="outcome-tracker" className="mt-3 flex flex-wrap items-center gap-2 border-t pt-2 text-xs">
+      <span className="text-muted-foreground">What happened next?</span>
+      <select className="h-8 rounded-md border border-input bg-card px-2 text-xs" value={val} disabled={send.isPending}
+        onChange={(e) => { setVal(e.target.value); if (e.target.value) send.mutate(e.target.value); }}>
+        <option value="">Track outcome…</option>{OUTCOMES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      <span className="ml-auto text-muted-foreground">Helpful?</span>
+      <button className="rounded px-1.5 py-0.5 hover:bg-secondary" aria-label="Helpful" onClick={() => send.mutate('helpful')}><ThumbsUp className="h-3.5 w-3.5" /></button>
+      <button className="rounded px-1.5 py-0.5 hover:bg-secondary" aria-label="Not helpful" onClick={() => send.mutate('not_helpful')}><ThumbsDown className="h-3.5 w-3.5" /></button>
+    </div>
+  );
+}
+
 /** The card's explanation sentence, with a small marker when it was AI-phrased (Phase 4). */
 export function ExplanationText({ o }: { o: any }) {
   return (
@@ -110,6 +145,7 @@ export function OpportunityCard({ o, readOnly }: { o: any; readOnly?: boolean })
             {t.isMember ? <Badge tone="green">On PodBae</Badge> : <Badge tone="gray">Not on PodBae</Badge>}
             <Badge tone="pink">{o.typeLabel}</Badge>
             {t.demoMember && <Badge tone="gray">demo member</Badge>}
+            <ReviewBadge o={o} />
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">{(t.categoryGroup ?? []).join(' · ')}{t.language ? ` · ${String(t.language).toUpperCase()}` : ''}</p>
         </div>
@@ -155,6 +191,7 @@ export function OpportunityCard({ o, readOnly }: { o: any; readOnly?: boolean })
           )}
         </div>
       )}
+      {!readOnly && <OutcomeTracker o={o} />}
       <Dialog open={dismissing} onOpenChange={setDismissing} title={`Dismiss ${t.title}?`}>
         <p className="mb-3 text-sm text-muted-foreground">Tell us why. We will stop suggesting this show to you right away, and the reason helps tune Vibe Logic.</p>
         <div className="grid grid-cols-2 gap-2">{DISMISS_REASONS.map(([k, l]) => (
@@ -198,6 +235,7 @@ export function OpportunitiesPanel({ data, loading }: { data: any; loading?: boo
         </Card>
       )}
       {data.limited && <p className="rounded-lg bg-primary/10 p-3 text-sm">Your plan shows up to {data.dailyLimit} new partner opportunities per day ({data.totalQualified} qualify). Upgrade to see all.</p>}
+      <MatchDropNotes data={data} kind="partner" />
       {items.length > 0 && <div className="grid gap-4 lg:grid-cols-2">{items.map((o) => <OpportunityCard key={o.id} o={o} readOnly={data.outdated} />)}</div>}
     </section>
   );

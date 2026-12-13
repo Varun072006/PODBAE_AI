@@ -2,6 +2,7 @@ from __future__ import annotations
 
 # Native load order, same as app/main.py: torch, then sentence_transformers (-> sklearn/pandas/pyarrow), BEFORE any test
 # module imports lxml (RSS connector). Otherwise collecting the suite segfaults in the torch_gpu env (access violation).
+from doctor import import_order
 try:
     import torch  # noqa: F401
     import sentence_transformers  # noqa: F401

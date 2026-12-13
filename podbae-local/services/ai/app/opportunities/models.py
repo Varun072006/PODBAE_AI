@@ -114,3 +114,25 @@ class PairLabel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now, onupdate=now)
     __table_args__ = (UniqueConstraint("member_show_id", "candidate_show_id", "labeler", name="uq_pair_label"),)
+
+
+class OpportunityReview(Base):
+    """Phase 5: the human verdict on a recommendation, keyed by (member, kind, target) so it survives re-scoring."""
+    __tablename__ = "opportunity_reviews"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    member_show_id: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str] = mapped_column(String(10))                       # partner | sponsor
+    target_id: Mapped[str] = mapped_column(String(80))                  # target show id or brand id
+    opportunity_id: Mapped[str | None] = mapped_column(String(40), nullable=True)   # the card it was first created from
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending | approved | rejected | deferred
+    reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewer: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    deliver_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)   # Match Drop time (approved / deferred)
+    manual: Mapped[bool] = mapped_column(Boolean, default=False)       # sourced by the PodBae team, not the engine
+    manual_title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now, onupdate=now)
+    __table_args__ = (UniqueConstraint("member_show_id", "kind", "target_id", name="uq_opp_review"),
+                      Index("ix_opp_review_status", "status"))
