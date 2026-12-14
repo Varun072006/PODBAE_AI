@@ -4,7 +4,7 @@
   "page": "/",
   "url": "/",
   "screenshot": "screenshots\\public_home.png",
-  "ms": 4372,
+  "ms": 3511,
   "not_found": false,
   "admins_only": false,
   "expected_401": 1
@@ -14,7 +14,7 @@
   "page": "/get-started",
   "url": "/get-started",
   "screenshot": "screenshots\\public_get_started.png",
-  "ms": 2309,
+  "ms": 1853,
   "not_found": false,
   "admins_only": false,
   "expected_401": 1
@@ -24,7 +24,7 @@
   "page": "/login",
   "url": "/login",
   "screenshot": "screenshots\\public_login.png",
-  "ms": 2175,
+  "ms": 1745,
   "not_found": false,
   "admins_only": false,
   "expected_401": 1
@@ -34,7 +34,7 @@
   "page": "/discover",
   "url": "/discover",
   "screenshot": "screenshots\\public_discover.png",
-  "ms": 2933,
+  "ms": 2388,
   "not_found": false,
   "admins_only": false,
   "expected_401": 1
@@ -44,7 +44,7 @@
   "page": "/submit",
   "url": "/submit",
   "screenshot": "screenshots\\public_submit.png",
-  "ms": 2446,
+  "ms": 1946,
   "not_found": false,
   "admins_only": false,
   "expected_401": 1
@@ -54,7 +54,7 @@
   "page": "/advertiser-submit",
   "url": "/advertiser-submit",
   "screenshot": "screenshots\\public_advertiser_submit.png",
-  "ms": 2113,
+  "ms": 1756,
   "not_found": false,
   "admins_only": false,
   "expected_401": 1
@@ -64,7 +64,7 @@
   "page": "/enterprise",
   "url": "/enterprise",
   "screenshot": "screenshots\\public_enterprise.png",
-  "ms": 2295,
+  "ms": 1755,
   "not_found": false,
   "admins_only": false,
   "expected_401": 1
@@ -74,7 +74,7 @@
   "page": "/dashboard",
   "url": "/dashboard",
   "screenshot": "screenshots\\podcaster_dashboard.png",
-  "ms": 9912,
+  "ms": 8728,
   "not_found": false,
   "admins_only": false,
   "opportunity_cards": 3,
@@ -85,6 +85,12 @@
   "no_match_state": false,
   "sponsor_cards": 0,
   "sponsor_locked_notice": true,
+  "ai_phrased": 2,
+  "sponsor_verified": false,
+  "outcome_trackers": 3,
+  "emerging_advertisers": 0,
+  "timely_ideas": 0,
+  "approved_badges": 0,
   "breakdown_open": true,
   "dismiss_reason_dialog": true
  },
@@ -93,7 +99,7 @@
   "page": "/intelligence",
   "url": "/intelligence",
   "screenshot": "screenshots\\podcaster_intelligence.png",
-  "ms": 3500,
+  "ms": 2329,
   "not_found": false,
   "admins_only": false
  },
@@ -102,7 +108,7 @@
   "page": "/swipe",
   "url": "/swipe",
   "screenshot": "screenshots\\podcaster_swipe.png",
-  "ms": 2120,
+  "ms": 1782,
   "not_found": false,
   "admins_only": false
  },
@@ -111,7 +117,7 @@
   "page": "/messages",
   "url": "/messages",
   "screenshot": "screenshots\\podcaster_messages.png",
-  "ms": 2132,
+  "ms": 1756,
   "not_found": false,
   "admins_only": false
  },
@@ -120,7 +126,7 @@
   "page": "/discover",
   "url": "/discover",
   "screenshot": "screenshots\\podcaster_discover.png",
-  "ms": 2865,
+  "ms": 2093,
   "not_found": false,
   "admins_only": false
  },
@@ -129,7 +135,7 @@
   "page": "/profile",
   "url": "/profile",
   "screenshot": "screenshots\\podcaster_profile.png",
-  "ms": 2284,
+  "ms": 1860,
   "not_found": false,
   "admins_only": false
  },
@@ -138,7 +144,7 @@
   "page": "/schedule",
   "url": "/schedule",
   "screenshot": "screenshots\\podcaster_schedule.png",
-  "ms": 2319,
+  "ms": 1775,
   "not_found": false,
   "admins_only": false
  },
@@ -147,7 +153,7 @@
   "page": "/analytics",
   "url": "/analytics",
   "screenshot": "screenshots\\podcaster_analytics.png",
-  "ms": 2303,
+  "ms": 1793,
   "not_found": false,
   "admins_only": false
  },
@@ -156,7 +162,7 @@
   "page": "/partners",
   "url": "/partners",
   "screenshot": "screenshots\\podcaster_partners.png",
-  "ms": 2144,
+  "ms": 1794,
   "not_found": false,
   "admins_only": false
  },
@@ -165,7 +171,7 @@
   "page": "/listen",
   "url": "/listen",
   "screenshot": "screenshots\\podcaster_listen.png",
-  "ms": 2148,
+  "ms": 1797,
   "not_found": false,
   "admins_only": false
  },
@@ -174,16 +180,19 @@
   "page": "/dashboard/campaign-builder",
   "url": "/dashboard/campaign-builder",
   "screenshot": "screenshots\\advertiser_dashboard_campaign_builder.png",
-  "ms": 2716,
+  "ms": 2403,
   "not_found": false,
-  "admins_only": false
+  "admins_only": false,
+  "website_field": 1,
+  "website_invalid_msg": true,
+  "website_valid": true
  },
  {
   "role": "advertiser",
   "page": "/discover",
   "url": "/discover",
   "screenshot": "screenshots\\advertiser_discover.png",
-  "ms": 2930,
+  "ms": 2135,
   "not_found": false,
   "admins_only": false
  },
@@ -192,7 +201,7 @@
   "page": "/admin",
   "url": "/admin",
   "screenshot": "screenshots\\admin_admin.png",
-  "ms": 3076,
+  "ms": 2688,
   "not_found": false,
   "admins_only": false
  },
@@ -201,7 +210,7 @@
   "page": "tab:Ingestion jobs",
   "url": "/admin",
   "screenshot": "screenshots\\admin_admin_tab_ingestion_jobs.png",
-  "ms": 2007,
+  "ms": 991,
   "not_found": false,
   "admins_only": false
  },
@@ -210,7 +219,7 @@
   "page": "tab:Coverage",
   "url": "/admin",
   "screenshot": "screenshots\\admin_admin_tab_coverage.png",
-  "ms": 1327,
+  "ms": 940,
   "not_found": false,
   "admins_only": false
  },
@@ -219,7 +228,7 @@
   "page": "tab:Costs",
   "url": "/admin",
   "screenshot": "screenshots\\admin_admin_tab_costs.png",
-  "ms": 1184,
+  "ms": 983,
   "not_found": false,
   "admins_only": false
  },
@@ -228,7 +237,7 @@
   "page": "tab:Labels",
   "url": "/admin",
   "screenshot": "screenshots\\admin_admin_tab_labels.png",
-  "ms": 1162,
+  "ms": 969,
   "not_found": false,
   "admins_only": false
  },
@@ -237,25 +246,27 @@
   "page": "/admin/labels",
   "url": "/admin/labels",
   "screenshot": "screenshots\\admin_admin_labels.png",
-  "ms": 3979,
+  "ms": 5148,
   "not_found": false,
-  "admins_only": false
+  "admins_only": false,
+  "labels_rules_vs_ai": 1
  },
  {
   "role": "admin",
   "page": "tab:Engine",
   "url": "/admin",
   "screenshot": "screenshots\\admin_admin_tab_engine.png",
-  "ms": 12527,
+  "ms": 5955,
   "not_found": false,
-  "admins_only": false
+  "admins_only": false,
+  "llm_panel": 1
  },
  {
   "role": "admin",
   "page": "/admin/labels/pairs",
   "url": "/admin/labels/pairs",
   "screenshot": "screenshots\\admin_admin_labels_pairs.png",
-  "ms": 4760,
+  "ms": 3322,
   "not_found": false,
   "admins_only": false,
   "pair_candidates": 8
@@ -265,30 +276,44 @@
   "page": "/admin/sponsors/review",
   "url": "/admin/sponsors/review",
   "screenshot": "screenshots\\admin_admin_sponsors_review.png",
-  "ms": 16673,
+  "ms": 10491,
   "not_found": false,
   "admins_only": false,
-  "review_items": 116
+  "review_items": 116,
+  "disagree_items": 95
  },
  {
   "role": "admin",
   "page": "/admin/sponsors/brands",
   "url": "/admin/sponsors/brands",
   "screenshot": "screenshots\\admin_admin_sponsors_brands.png",
-  "ms": 11266,
+  "ms": 6862,
   "not_found": false,
   "admins_only": false,
-  "brands_listed": 100
+  "brands_listed": 100,
+  "brands_disagree": 2,
+  "brand_ai_panel": 1
+ },
+ {
+  "role": "admin",
+  "page": "/admin/review",
+  "url": "/admin/review",
+  "screenshot": "screenshots\\admin_admin_review.png",
+  "ms": 6224,
+  "not_found": false,
+  "admins_only": false,
+  "review_items": 60,
+  "manual_form": 1
  },
  {
   "role": "commit_showcase",
   "page": "/dashboard",
   "url": "/dashboard",
   "screenshot": "screenshots\\commit_showcase_dashboard.png",
-  "ms": 16421,
+  "ms": 25655,
   "not_found": false,
   "admins_only": false,
-  "opportunity_cards": 35,
+  "opportunity_cards": 41,
   "readiness_seen": [
    "Verified",
    "Potential lead",
@@ -296,8 +321,14 @@
   ],
   "four_measures": true,
   "no_match_state": false,
-  "sponsor_cards": 11,
+  "sponsor_cards": 3,
   "sponsor_locked_notice": false,
+  "ai_phrased": 32,
+  "sponsor_verified": false,
+  "outcome_trackers": 44,
+  "emerging_advertisers": 1,
+  "timely_ideas": 1,
+  "approved_badges": 0,
   "breakdown_open": true,
   "dismiss_reason_dialog": true
  },
@@ -306,7 +337,7 @@
   "page": "/intelligence",
   "url": "/intelligence",
   "screenshot": "screenshots\\commit_showcase_intelligence.png",
-  "ms": 3301,
+  "ms": 2357,
   "not_found": false,
   "admins_only": false
  },
@@ -315,7 +346,7 @@
   "page": "/dashboard",
   "url": "/dashboard",
   "screenshot": "screenshots\\no_match_dashboard.png",
-  "ms": 4285,
+  "ms": 5667,
   "not_found": false,
   "admins_only": false,
   "opportunity_cards": 0,
@@ -325,6 +356,12 @@
   "four_measures": null,
   "no_match_state": true,
   "sponsor_cards": 0,
-  "sponsor_locked_notice": true
+  "sponsor_locked_notice": true,
+  "ai_phrased": 0,
+  "sponsor_verified": false,
+  "outcome_trackers": 0,
+  "emerging_advertisers": 0,
+  "timely_ideas": 0,
+  "approved_badges": 0
  }
 ]

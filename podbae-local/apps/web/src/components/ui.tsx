@@ -9,7 +9,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { ChevronDown, X } from 'lucide-react';
 import {
   forwardRef, useEffect, useState,
-  type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes,
+  type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes,
 } from 'react';
 import { cn } from '../lib/utils';
 
@@ -89,8 +89,9 @@ export function ChipSelect({ options, value, onChange }: { options: readonly str
 }
 
 // ---------- layout bits ----------
-export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('rounded-xl border bg-card p-5 text-card-foreground', className)}>{children}</div>;
+export function Card({ className, children, ...rest }: { className?: string; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
+  // ...rest forwards data-testid / aria-* / handlers (they were silently dropped before)
+  return <div {...rest} className={cn('rounded-xl border bg-card p-5 text-card-foreground', className)}>{children}</div>;
 }
 export function Badge({ children, tone = 'default', className }: { children: ReactNode; tone?: 'default' | 'pink' | 'green' | 'gray'; className?: string }) {
   return (

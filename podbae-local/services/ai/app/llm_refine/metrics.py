@@ -22,10 +22,29 @@ def _p(vals: list[int], q: float) -> int | None:
 
 
 def current_model() -> str | None:
-    """The model whose results we report (an earlier model's leftover rows are not mixed into the numbers)."""
-    from .client import get_llm_provider
-    p = get_llm_provider() if llm_active() else None
-    return p.model_version if p else None
+    """The model whose results we report (an earlier model's leftover rows are not mixed into the numbers).
+    Read from settings: building a provider here (an HTTP client) for every field of every show made the admin pages time out."""
+    if not llm_active():
+        return None
+    from . import client
+    if client._provider_override is not None:
+        return client._provider_override.model_version
+    cfg = get_settings()
+    p = cfg.llm_provider.lower()
+    return cfg.gemini_model if p == "gemini" else cfg.ollama_model if p == "ollama" else None
+
+
+COMPARE_FIELDS = ("conversational_style", "topics", "guests_present")
+
+
+def _prefetch(s: Session) -> dict:
+    """All live rows of the compared fields in ONE query: {(show_id, field): [rows]} (LLM rows included)."""
+    from ..intel.models import Provenance
+    out: dict = defaultdict(list)
+    for r in s.scalars(select(Provenance).where(Provenance.entity_type == "show", Provenance.superseded_by.is_(None),
+                                                Provenance.field.in_(COMPARE_FIELDS))):
+        out[(r.entity_id, r.field)].append(r)
+    return out
 
 
 def call_metrics(s: Session, model: str | None = None) -> dict:
@@ -66,26 +85,26 @@ def status() -> dict:
             "kill_switches": "LLM_PROVIDER=mock or INTEL_LLM_REFINE=false -> exact Phase 3 behaviour"}
 
 
-def _pair(s: Session, sid: str, field: str):
-    """(rule value, llm value) for one field; llm only from live method='llm' rows."""
-    rows = live_rows(s, "show", sid, field, include_llm=True)
-    cm = current_model()
+def _pair(s: Session, sid: str, field: str, pre: dict | None = None, cm: str | None = "?"):
+    """(rule value, llm value) for one field; llm only from live method='llm' rows of the current model."""
+    rows = pre.get((sid, field), []) if pre is not None else live_rows(s, "show", sid, field, include_llm=True)
+    cm = current_model() if cm == "?" else cm
     rule = sorted([r for r in rows if r.method != "llm"], key=lambda r: -r.fetched_at.timestamp())
     llm = sorted([r for r in rows if r.method == "llm" and (not cm or (r.model_version or "").startswith(cm + "/"))],
                  key=lambda r: -r.fetched_at.timestamp())
     return (rule[0].value_json if rule else None), (llm[0].value_json if llm else None)
 
 
-def show_comparison(s: Session, sid: str) -> dict:
+def show_comparison(s: Session, sid: str, pre: dict | None = None, cm: str | None = "?") -> dict:
     """Rule vs AI, side by side, for the label UI. Only fields where a refiner ran have an AI value."""
     out = {}
-    rs, ls = _pair(s, sid, "conversational_style")
+    rs, ls = _pair(s, sid, "conversational_style", pre, cm)
     out["style"] = {"rule": rs, "ai": ls, "disagree": ls is not None and ls != rs}
-    rt, lt = _pair(s, sid, "topics")
+    rt, lt = _pair(s, sid, "topics", pre, cm)
     rids = sorted(t["id"] for t in rt or [])
     lids = sorted(t["id"] for t in lt or []) if lt is not None else None
     out["topics"] = {"rule": rids, "ai": lids, "ai_added": sorted(set(lids or []) - set(rids)), "disagree": lids is not None and lids != rids}
-    rg, lg = _pair(s, sid, "guests_present")
+    rg, lg = _pair(s, sid, "guests_present", pre, cm)
     rgv = rg.get("value") if isinstance(rg, dict) else None
     lgv = lg.get("value") if isinstance(lg, dict) else None
     out["guest"] = {"rule": rgv, "rule_share": rg.get("share") if isinstance(rg, dict) else None, "ai": lgv,
@@ -99,9 +118,10 @@ def label_disagreements(s: Session) -> dict:
     if not llm_active():
         return {"items": [], "llm_active": False}
     items = []
+    pre, cm = _prefetch(s), current_model()
     for it in s.scalars(select(LabelItem).order_by(LabelItem.position)):
         sh = s.get(Show, it.show_id)
-        cmp = show_comparison(s, it.show_id)
+        cmp = show_comparison(s, it.show_id, pre, cm)
         items.append({"show_id": it.show_id, "title": sh.title if sh else it.show_id, "position": it.position, **cmp})
     items.sort(key=lambda x: (not x["any_disagree"], x["position"]))
     return {"items": items, "llm_active": True, "disagreements": sum(1 for x in items if x["any_disagree"])}
@@ -112,8 +132,9 @@ def corpus_comparison(s: Session) -> dict:
     shows = [x for x in s.scalars(select(Show.id).where(Show.merged_into.is_(None)))]
     n = len(shows)
     st = Counter()
+    pre, cm = _prefetch(s), current_model()
     for sid in shows:
-        c = show_comparison(s, sid)
+        c = show_comparison(s, sid, pre, cm)
         if c["style"]["rule"] == "unknown":
             st["style_rule_unknown"] += 1
             st["style_unknown_after" if c["style"]["ai"] in (None, "unknown") else "style_filled_by_ai"] += 1

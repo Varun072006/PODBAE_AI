@@ -45,13 +45,25 @@ def looks_like_person(domain: str) -> bool:
     return False
 
 
-def emerging_for_member(s: Session, member: str, cfg: dict, as_of: datetime | None = None, limit: int = 15) -> dict:
+def similar_shows(s: Session, member: str, cfg: dict, at: datetime) -> dict[str, float]:
+    """'Shows like yours': the member's current qualified PARTNER matches (Fit / 100), a cheap indexed query. Only when
+    no partner run exists yet do we fall back to the full corpus neighbour computation (slow: loads every show)."""
+    from ..opportunities.models import Opportunity
+    rows = s.execute(select(Opportunity.target_show_id, Opportunity.fit).where(
+        Opportunity.member_show_id == member, Opportunity.status == "active", Opportunity.qualified.is_(True),
+        Opportunity.type != "sponsor")).all()
+    if rows:
+        return {sid: round(min(1.0, fit / 100.0), 3) for sid, fit in rows}
     from .opportunities import neighbours
-    at = as_of or now()
     corpus = Corpus.load(s, at)
-    if member not in corpus.shows:
+    return dict(neighbours(corpus, member, cfg)) if member in corpus.shows else {}
+
+
+def emerging_for_member(s: Session, member: str, cfg: dict, as_of: datetime | None = None, limit: int = 15) -> dict:
+    at = as_of or now()
+    if s.get(Show, member) is None:
         raise ValueError("show not found")
-    nb = dict(neighbours(corpus, member, cfg))
+    nb = similar_shows(s, member, cfg, at)
     nb[member] = 1.0                                              # brands the creator already talks about count most
     shows = list(nb)
     deny = set(denylist()) | set(TENANT_PLATFORMS) | set(AFFILIATE_DOMAINS)

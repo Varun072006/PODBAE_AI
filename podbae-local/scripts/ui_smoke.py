@@ -93,7 +93,8 @@ def main() -> int:
                             page.goto(f"{a.base}/admin", wait_until="networkidle")
                         if label == "Engine":   # wait for the (slow) metrics requests so navigating away cannot abort them
                             with page.expect_response(lambda r: "/api/admin/engine/metrics" in r.url, timeout=60000), \
-                                    page.expect_response(lambda r: "/api/admin/engine/sponsor-metrics" in r.url, timeout=60000):
+                                    page.expect_response(lambda r: "/api/admin/engine/sponsor-metrics" in r.url, timeout=60000), \
+                                    page.expect_response(lambda r: "/api/admin/llm/metrics" in r.url, timeout=120000):
                                 page.get_by_role("tab", name=label, exact=True).first.click()
                         else:
                             page.get_by_role("tab", name=label, exact=True).first.click()     # Radix Tabs render role="tab"
@@ -103,7 +104,7 @@ def main() -> int:
                         if label == "Engine":
                             extra_tab = {"llm_panel": page.locator("[data-testid=llm-panel]").count()}
                     else:
-                        page.goto(f"{a.base}{p}", wait_until="networkidle")
+                        page.goto(f"{a.base}{p}", wait_until="networkidle", timeout=90000)
                         page.wait_for_timeout(1000)
                         name = f"{role}_{slug(p)}"
                     extra: dict = dict(extra_tab)
@@ -184,7 +185,8 @@ def main() -> int:
                         page.get_by_role("button", name=re.compile("Start labelling|Switch labeler")).click()
                         page.get_by_text("Show 1 of").wait_for(timeout=15000)
                         page.wait_for_timeout(500)
-                        page.locator("[data-testid=labels-filter-disagree] input").check()   # Phase 4 (opt-in, labels not blind)
+                        with page.expect_response(lambda r: "/api/admin/llm/labels/disagreements" in r.url, timeout=120000):
+                            page.locator("[data-testid=labels-filter-disagree] input").check()   # Phase 4 (opt-in, labels not blind)
                         page.wait_for_load_state("networkidle")
                         page.wait_for_timeout(1200)
                         extra["labels_rules_vs_ai"] = page.locator("[data-testid=labels-rules-vs-ai]").count()
